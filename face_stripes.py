@@ -175,6 +175,23 @@ def correct(bgr, cat, P):
     return res, S, regions
 
 
+def save_like(src, dst, bgr):
+    """Write dst keeping src's colour profile (e.g. Display P3), EXIF and resolution."""
+    from PIL import Image
+    with Image.open(src) as im:
+        info = im.info
+        exif = im.getexif()
+    if exif:
+        exif[0x0112] = 1  # pixels are already upright as OpenCV read them
+    kw = {k: info[k] for k in ("icc_profile", "dpi") if k in info}
+    if exif:
+        kw["exif"] = exif.tobytes()
+    out = Image.fromarray(bgr[..., ::-1])
+    if dst.lower().endswith((".jpg", ".jpeg")):
+        kw.update(quality=95, subsampling=0)
+    out.save(dst, **kw)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input")
@@ -199,7 +216,7 @@ def main():
     if cat.shape != bgr.shape[:2]:
         cat = cv2.resize(cat, bgr.shape[1::-1], interpolation=cv2.INTER_NEAREST)
     res, S, regions = correct(bgr, cat, P)
-    cv2.imwrite(args.output, res, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    save_like(args.input, args.output, res)
     if args.debug:
         os.makedirs(args.debug, exist_ok=True)
         cv2.imwrite(os.path.join(args.debug, "stripes.png"), (S * 255).astype(np.uint8))
