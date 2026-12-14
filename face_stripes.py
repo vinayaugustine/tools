@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Even out coloured light stripes (prism/rainbow bands, coloured shadows) on faces.
+
+Everything runs locally: MediaPipe's multiclass selfie segmenter finds face and
+body skin, then each person is corrected on their own.
+
+  1. Reference skin colour: the median of clearly skin-toned face pixels,
+     refined by a robust, spatially-smooth estimate from "clean" pixels.
+  2. Stripe map: where the local light colour departs from that reference
+     (extra redness counts less, so lips and cheeks are left alone).
+  3. Correction, weighted by the stripe map: the light colour is moved back to
+     the reference (hair goes to neutral, not to skin tone), and stripe-scale
+     brightness is pulled toward what the clean neighbours suggest. Fine detail
+     is kept, as the correction is a smooth gain.
+
+Usage:
+  python3 scripts/face_stripes.py IN.jpg OUT.jpg [--debug DIR] [--set key=value ...]
+
+Needs: pip install opencv-python-headless mediapipe numpy
+(on a bare Linux box MediaPipe also needs libegl1 and libgles2).
+The segmenter model is downloaded once to ~/.cache/face_stripes/.
+"""
+import argparse
+import os
+import urllib.request
+
+import cv2
+import numpy as np
+
+MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/image_segmenter/"
+             "selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite")
+# Categories of the multiclass segmenter.
+BACKGROUND, HAIR, BODY_SKIN, FACE_SKIN = 0, 1, 2, 3
+
+DEFAULTS = dict(
+    cs=2.0,     # blur (px) for the local light colour
+    rs=10.0,    # blur (px) for the clean-neighbour reference
+    ls=4.0,     # blur (px) for stripe-scale brightness
+    t0=6.0,     # Lab chroma deviation where correction starts
+    t1=14.0,    # ... and where it is full
+    gmin=0.7,   # brightness gain limits
+    gmax=1.7,
+    lum=1.0,    # brightness correction strength, 0..1
+    bgde=7.0,   # Lab distance under which a pixel counts as background spill
+    grow=14,    # px to grow the face mask (forehead under a stripe is often called hair)
+    min_area=500,
+)
+
+
+def segment(path, cache):
+    import mediapipe as mp
+    from mediapipe.tasks.python import BaseOptions, vision
+    os.makedirs(cache, exist_ok=True)
+    model = os.path.join(cache, "selfie_multiclass_256x256.tflite")
+    if not os.path.exists(model):
+        urllib.request.urlretrieve(MODEL_URL, model)
+    opts = vision.ImageSegmenterOptions(base_options=BaseOptions(model_asset_path=model),
+                                        output_category_mask=True)
+    with vision.ImageSegmenter.create_from_options(opts) as seg:
+        return seg.segment(mp.Image.create_from_file(path)).category_mask.numpy_view().squeeze().copy()
+
+
+def mblur(x, w, s):
+    """Gaussian blur of x weighted by w (normalised convolution)."""
+    W = cv2.GaussianBlur(w, (0, 0), s) + 1e-6
+    if x.ndim == 3:
+        return cv2.GaussianBlur(x * w[..., None], (0, 0), s) / W[..., None]
+    return cv2.GaussianBlur(x * w, (0, 0), s) / W
+
+
+def disk(r):
+    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+
+
+def correct(bgr, cat, P):
+    f = bgr.astype(np.float32) / 255
+    lab = cv2.cvtColor(f, cv2.COLOR_BGR2Lab)
+    L, A, B = cv2.split(lab)
+    hue = np.degrees(np.arctan2(B, A))
+    chroma = np.hypot(A, B)
+    srgb = f[..., ::-1]
+    lin = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    Y = lin @ np.array([0.2126, 0.7152, 0.0722], np.float32) + 1e-4
+
+    out = lab.copy()
+    S = np.zeros(L.shape, np.float32)
+    regions = np.zeros(L.shape, np.uint8)
+    n, lbl = cv2.connectedComponents((cat == FACE_SKIN).astype(np.uint8))
+    for i in range(1, n):
+        core = (lbl == i).astype(np.uint8)
+        if core.sum() < P["min_area"]:
+            continue
+        m = core.astype(bool)
+        lmed = np.median(L[m])
+
+        # Region: face, nearby body skin, and bright "hair" (a striped forehead).
+        near = cv2.dilate(core, disk(int(P["grow"])))
+        reg = (near & ((cat == FACE_SKIN) | (cat == BODY_SKIN)
+                       | ((cat == HAIR) & (L > 0.6 * lmed)))).astype(np.uint8)
+        reg = cv2.morphologyEx(reg, cv2.MORPH_CLOSE, disk(3))
+        ring = (cv2.dilate(core, disk(40)) > 0) & (cat == BACKGROUND)
+        if ring.any():
+            bg = np.median(lab[ring], 0)
+            dbg = np.linalg.norm(cv2.GaussianBlur(lab, (0, 0), 1.5) - bg, axis=2)
+            reg = (reg & ((dbg > P["bgde"]) | m)).astype(np.uint8)
+            reg = cv2.morphologyEx(reg, cv2.MORPH_OPEN, disk(2))
+        rf = reg.astype(np.float32)
+        regions |= reg
+
+        # Reference skin colour from clearly skin-toned pixels.
+        clean = m & (hue > 35) & (hue < 75) & (chroma > 8)
+        if clean.sum() < 50:
+            clean = m
+        a0, b0 = np.median(A[clean]), np.median(B[clean])
+
+        Al, Bl = mblur(A, rf, P["cs"]), mblur(B, rf, P["cs"])
+        w = (rf * np.exp(-(np.hypot(Al - a0, Bl - b0) / P["t0"]) ** 2)).astype(np.float32)
+        for _ in range(2):
+            Ar = 0.5 * mblur(Al, w + 1e-3 * rf, P["rs"]) + 0.5 * a0
+            Br = 0.5 * mblur(Bl, w + 1e-3 * rf, P["rs"]) + 0.5 * b0
+            da, db = Al - Ar, Bl - Br
+            d = np.hypot(np.where(da > 0, da * 0.5, da), db)  # redness (lips) counts less
+            w = (rf * np.exp(-(d / P["t0"]) ** 2)).astype(np.float32)
+
+        s = np.clip((d - P["t0"]) / (P["t1"] - P["t0"]), 0, 1)
+        s = cv2.GaussianBlur(cv2.dilate(s, disk(2)), (0, 0), 2) * cv2.GaussianBlur(rf, (0, 0), 1.5)
+        s = np.clip(s * 1.3, 0, 1)
+        S = np.maximum(S, s * rf)
+
+        hair = cv2.GaussianBlur((cat == HAIR).astype(np.float32), (0, 0), 1.5)
+        tA = Ar * (1 - hair) + 0.25 * a0 * hair
+        tB = Br * (1 - hair) + 0.25 * b0 * hair
+        nA = A + s * (tA - Al)
+        nB = B + s * (tB - Bl)
+
+        Yl = mblur(Y, rf, P["ls"])
+        Yr = mblur(Y, w + 1e-3 * rf, P["rs"])
+        g = np.clip(Yr / np.maximum(Yl, 1e-4), P["gmin"], P["gmax"])
+        nY = Y * g ** (s * P["lum"])
+        nL = np.where(nY > 0.008856, 116 * np.cbrt(np.clip(nY, 0, None)) - 16, 903.3 * nY)
+
+        sel = reg > 0
+        out[..., 0][sel] = nL[sel]
+        out[..., 1][sel] = nA[sel]
+        out[..., 2][sel] = nB[sel]
+
+    res = (np.clip(cv2.cvtColor(out, cv2.COLOR_Lab2BGR), 0, 1) * 255 + 0.5).astype(np.uint8)
+    return res, S, regions
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("input")
+    ap.add_argument("output")
+    ap.add_argument("--debug", help="directory for stripe map and region mask")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                    help="override a tuning value, e.g. --set lum=0.6 (see DEFAULTS)")
+    ap.add_argument("--cache", default=os.path.expanduser("~/.cache/face_stripes"))
+    args = ap.parse_args()
+
+    P = dict(DEFAULTS)
+    for kv in args.set:
+        k, v = kv.split("=", 1)
+        if k not in P:
+            ap.error(f"unknown key {k}")
+        P[k] = type(P[k])(float(v))
+
+    bgr = cv2.imread(args.input, cv2.IMREAD_COLOR)
+    if bgr is None:
+        ap.error(f"cannot read {args.input}")
+    cat = segment(args.input, args.cache)
+    if cat.shape != bgr.shape[:2]:
+        cat = cv2.resize(cat, bgr.shape[1::-1], interpolation=cv2.INTER_NEAREST)
+    res, S, regions = correct(bgr, cat, P)
+    cv2.imwrite(args.output, res, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    if args.debug:
+        os.makedirs(args.debug, exist_ok=True)
+        cv2.imwrite(os.path.join(args.debug, "stripes.png"), (S * 255).astype(np.uint8))
+        cv2.imwrite(os.path.join(args.debug, "regions.png"), regions * 255)
+    print(f"wrote {args.output}")
+
+
+if __name__ == "__main__":
+    main()
