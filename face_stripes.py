@@ -44,8 +44,11 @@ DEFAULTS = dict(
     soften=0.7,  # 0..1: smooth leftover bright/dark edges around stripes
     soft_s=9.0,  # blur (px) of that smoothing
     bgde=7.0,   # Lab distance under which a pixel counts as background spill
-    grow=14,    # px to grow the face mask (forehead under a stripe is often called hair)
+    grow=14,
+    neck=3.0,   # body skin (neck, chest) is included this many times further out    # px to grow the face mask (forehead under a stripe is often called hair)
     min_area=500,
+    min_rel=0.25,   # ... and at least this fraction of the largest face
+    ref_face=63.0,  # face size (sqrt of face-skin px) the pixel values above were tuned at
 )
 
 
@@ -87,25 +90,35 @@ def correct(bgr, cat, P):
     out = lab.copy()
     S = np.zeros(L.shape, np.float32)
     regions = np.zeros(L.shape, np.uint8)
-    n, lbl = cv2.connectedComponents((cat == FACE_SKIN).astype(np.uint8))
+    n, lbl, stats, _ = cv2.connectedComponentsWithStats((cat == FACE_SKIN).astype(np.uint8))
+    biggest = stats[1:, cv2.CC_STAT_AREA].max() if n > 1 else 0
     for i in range(1, n):
         core = (lbl == i).astype(np.uint8)
-        if core.sum() < P["min_area"]:
+        # small blobs are usually decorations or hands mistaken for a face
+        if core.sum() < max(P["min_area"], P["min_rel"] * biggest):
             continue
         m = core.astype(bool)
         lmed = np.median(L[m])
+        # Pixel sizes follow the face size, so the result does not depend on resolution.
+        k = float(np.sqrt(core.sum()) / P["ref_face"])
+        Q = dict(P)
+        for key in ("cs", "rs", "ls", "soft_s"):
+            Q[key] = P[key] * k
+        Q["grow"] = max(1, round(Q["grow"] * k))
+        R = lambda r: disk(max(1, round(r * k)))
 
         # Region: face, nearby body skin, and bright "hair" (a striped forehead).
-        near = cv2.dilate(core, disk(int(P["grow"])))
-        reg = (near & ((cat == FACE_SKIN) | (cat == BODY_SKIN)
-                       | ((cat == HAIR) & (L > 0.6 * lmed)))).astype(np.uint8)
-        reg = cv2.morphologyEx(reg, cv2.MORPH_CLOSE, disk(3))
-        ring = (cv2.dilate(core, disk(40)) > 0) & (cat == BACKGROUND)
+        near = cv2.dilate(core, disk(int(Q["grow"])))
+        neck = cv2.dilate(core, disk(int(Q["grow"] * Q["neck"])))   # neck reaches further down
+        reg = ((near & ((cat == FACE_SKIN) | ((cat == HAIR) & (L > 0.6 * lmed))))
+               | (neck & (cat == BODY_SKIN))).astype(np.uint8)
+        reg = cv2.morphologyEx(reg, cv2.MORPH_CLOSE, R(3))
+        ring = (cv2.dilate(core, R(40)) > 0) & (cat == BACKGROUND)
         if ring.any():
             bg = np.median(lab[ring], 0)
-            dbg = np.linalg.norm(cv2.GaussianBlur(lab, (0, 0), 1.5) - bg, axis=2)
-            reg = (reg & ((dbg > P["bgde"]) | m)).astype(np.uint8)
-            reg = cv2.morphologyEx(reg, cv2.MORPH_OPEN, disk(2))
+            dbg = np.linalg.norm(cv2.GaussianBlur(lab, (0, 0), 1.5 * k) - bg, axis=2)
+            reg = (reg & ((dbg > Q["bgde"]) | m)).astype(np.uint8)
+            reg = cv2.morphologyEx(reg, cv2.MORPH_OPEN, R(2))
         rf = reg.astype(np.float32)
         regions |= reg
 
@@ -115,46 +128,48 @@ def correct(bgr, cat, P):
             clean = m
         a0, b0 = np.median(A[clean]), np.median(B[clean])
 
-        Al, Bl = mblur(A, rf, P["cs"]), mblur(B, rf, P["cs"])
-        w = (rf * np.exp(-(np.hypot(Al - a0, Bl - b0) / P["t0"]) ** 2)).astype(np.float32)
+        Al, Bl = mblur(A, rf, Q["cs"]), mblur(B, rf, Q["cs"])
+        w = (rf * np.exp(-(np.hypot(Al - a0, Bl - b0) / Q["t0"]) ** 2)).astype(np.float32)
         for _ in range(2):
-            Ar = 0.5 * mblur(Al, w + 1e-3 * rf, P["rs"]) + 0.5 * a0
-            Br = 0.5 * mblur(Bl, w + 1e-3 * rf, P["rs"]) + 0.5 * b0
+            Ar = 0.5 * mblur(Al, w + 1e-3 * rf, Q["rs"]) + 0.5 * a0
+            Br = 0.5 * mblur(Bl, w + 1e-3 * rf, Q["rs"]) + 0.5 * b0
             da, db = Al - Ar, Bl - Br
             d = np.hypot(np.where(da > 0, da * 0.5, da), db)  # redness (lips) counts less
-            w = (rf * np.exp(-(d / P["t0"]) ** 2)).astype(np.float32)
+            w = (rf * np.exp(-(d / Q["t0"]) ** 2)).astype(np.float32)
 
-        s = np.clip((d - P["t0"]) / (P["t1"] - P["t0"]), 0, 1)
-        s = cv2.GaussianBlur(cv2.dilate(s, disk(2)), (0, 0), 2) * cv2.GaussianBlur(rf, (0, 0), 1.5)
+        s = np.clip((d - Q["t0"]) / (Q["t1"] - Q["t0"]), 0, 1)
+        s = cv2.GaussianBlur(cv2.dilate(s, R(2)), (0, 0), 2 * k) * cv2.GaussianBlur(rf, (0, 0), 1.5 * k)
         s = np.clip(s * 1.3, 0, 1)
         S = np.maximum(S, s * rf)
 
-        hair = cv2.GaussianBlur((cat == HAIR).astype(np.float32), (0, 0), 1.5)
+        hair = cv2.GaussianBlur((cat == HAIR).astype(np.float32), (0, 0), 1.5 * k)
         tA = Ar * (1 - hair) + 0.25 * a0 * hair
         tB = Br * (1 - hair) + 0.25 * b0 * hair
         nA = A + s * (tA - Al)
         nB = B + s * (tB - Bl)
 
-        Yl = mblur(Y, rf, P["ls"])
-        Yr = mblur(Y, w + 1e-3 * rf, P["rs"])
-        g = np.clip(Yr / np.maximum(Yl, 1e-4), P["gmin"], P["gmax"])
-        nY = Y * g ** (s * P["lum"])
+        Yl = mblur(Y, rf, Q["ls"])
+        Yr = mblur(Y, w + 1e-3 * rf, Q["rs"])
+        g = np.clip(Yr / np.maximum(Yl, 1e-4), Q["gmin"], Q["gmax"])
+        sl = s * (1 - hair)   # hair: colour only, its brightness is left alone
+        nY = Y * g ** (sl * Q["lum"])
 
         # Soften what is left of the stripe edges: around the stripes, replace
         # the mid-scale brightness with a wider, smoother version of itself.
-        if P["soften"] > 0:
-            zone = cv2.GaussianBlur(cv2.dilate(s, disk(4)), (0, 0), 4) * rf
-            zone = np.clip(zone * 1.5, 0, 1) * P["soften"]
+        if Q["soften"] > 0:
+            zone = cv2.GaussianBlur(cv2.dilate(s, R(4)), (0, 0), 4 * k) * rf
+            zone = np.clip(zone * 1.5, 0, 1) * Q["soften"] * (1 - hair)
             logY = np.log(np.maximum(nY, 1e-4))
-            mid = mblur(logY, rf, P["ls"] * 0.75)
-            wide = mblur(logY, rf, P["soft_s"])
+            mid = mblur(logY, rf, Q["ls"] * 0.75)
+            wide = mblur(logY, rf, Q["soft_s"])
             nY = np.exp(logY + zone * (wide - mid))
-        nL = np.where(nY > 0.008856, 116 * np.cbrt(np.clip(nY, 0, None)) - 16, 903.3 * nY)
+        lstar = lambda y: np.where(y > 0.008856, 116 * np.cbrt(np.clip(y, 0, None)) - 16, 903.3 * y)
+        nL = L + lstar(nY) - lstar(Y)
 
-        sel = reg > 0
-        out[..., 0][sel] = nL[sel]
-        out[..., 1][sel] = nA[sel]
-        out[..., 2][sel] = nB[sel]
+        # Fade the correction out towards the edge of the region: no hard seams.
+        fe = cv2.GaussianBlur(cv2.erode(rf, R(3)), (0, 0), 3 * k) * rf
+        for c, new in enumerate((nL, nA, nB)):
+            out[..., c] += fe * (new - lab[..., c])
 
     res = (np.clip(cv2.cvtColor(out, cv2.COLOR_Lab2BGR), 0, 1) * 255 + 0.5).astype(np.uint8)
     return res, S, regions
