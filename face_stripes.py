@@ -16,7 +16,7 @@ body skin, then each person is corrected on their own.
 Usage:
   python3 scripts/face_stripes.py IN.jpg OUT.jpg [--debug DIR] [--set key=value ...]
 
-Needs: pip install opencv-python-headless mediapipe numpy
+Needs: pip install opencv-python-headless mediapipe numpy pillow (+ pillow-heif for HEIC)
 (on a bare Linux box MediaPipe also needs libegl1 and libgles2).
 The segmenter model is downloaded once to ~/.cache/face_stripes/.
 """
@@ -45,14 +45,30 @@ DEFAULTS = dict(
     soft_s=9.0,  # blur (px) of that smoothing
     bgde=7.0,   # Lab distance under which a pixel counts as background spill
     grow=14,
-    neck=3.0,   # body skin (neck, chest) is included this many times further out    # px to grow the face mask (forehead under a stripe is often called hair)
+    neck=3.0,
+    hair_c=14.0,
+    cloth_c=6.0,  # on the body, bright pixels under this Lab chroma are cloth, not skin
+    cloth_b=4.0,  # ... as are bright pixels that are not warm (Lab b below this)  # hair with Lab chroma above this (a coloured band) is corrected too   # body skin (neck, chest) is included this many times further out    # px to grow the face mask (forehead under a stripe is often called hair)
     min_area=500,
     min_rel=0.25,   # ... and at least this fraction of the largest face
     ref_face=63.0,  # face size (sqrt of face-skin px) the pixel values above were tuned at
 )
 
 
-def segment(path, cache):
+def load(path):
+    """Read any format Pillow can (HEIC too, with pillow-heif), upright, as 8-bit BGR."""
+    from PIL import Image, ImageOps
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    except ImportError:
+        pass
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        return np.ascontiguousarray(np.asarray(im)[..., ::-1])
+
+
+def segment(bgr, cache):
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
     os.makedirs(cache, exist_ok=True)
@@ -62,7 +78,9 @@ def segment(path, cache):
     opts = vision.ImageSegmenterOptions(base_options=BaseOptions(model_asset_path=model),
                                         output_category_mask=True)
     with vision.ImageSegmenter.create_from_options(opts) as seg:
-        return seg.segment(mp.Image.create_from_file(path)).category_mask.numpy_view().squeeze().copy()
+        rgb = np.ascontiguousarray(bgr[..., ::-1])
+        img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+        return seg.segment(img).category_mask.numpy_view().squeeze().copy()
 
 
 def mblur(x, w, s):
@@ -110,15 +128,36 @@ def correct(bgr, cat, P):
         # Region: face, nearby body skin, and bright "hair" (a striped forehead).
         near = cv2.dilate(core, disk(int(Q["grow"])))
         neck = cv2.dilate(core, disk(int(Q["grow"] * Q["neck"])))   # neck reaches further down
-        reg = ((near & ((cat == FACE_SKIN) | ((cat == HAIR) & (L > 0.6 * lmed))))
+        reg = ((near & ((cat == FACE_SKIN) | ((cat == HAIR) & ((L > 0.6 * lmed) | (chroma > Q["hair_c"])))))
                | (neck & (cat == BODY_SKIN))).astype(np.uint8)
         reg = cv2.morphologyEx(reg, cv2.MORPH_CLOSE, R(3))
         ring = (cv2.dilate(core, R(40)) > 0) & (cat == BACKGROUND)
+        notbg = np.ones(L.shape, np.float32)
         if ring.any():
-            bg = np.median(lab[ring], 0)
+            # local wall colour (it is darker in the person's shadow), with the
+            # overall median as a fallback far from any background pixel
+            ringf = ring.astype(np.float32)
+            bg = mblur(lab, ringf, 12 * k)
+            far = cv2.GaussianBlur(ringf, (0, 0), 12 * k) < 1e-3
+            bg[far] = np.median(lab[ring], 0)
             dbg = np.linalg.norm(cv2.GaussianBlur(lab, (0, 0), 1.5 * k) - bg, axis=2)
-            reg = (reg & ((dbg > Q["bgde"]) | m)).astype(np.uint8)
+            # (the segmenter also calls wall "face" right under a chin, so face pixels are checked too)
+            # Face pixels are only dropped where they touch the wall: inside a face,
+            # skin can legitimately match a beige wall.
+            walllike = (dbg <= Q["bgde"]) | (cat == BACKGROUND)
+            nw, wl = cv2.connectedComponents(walllike.astype(np.uint8))
+            onwall = np.zeros(nw, bool)
+            onwall[np.unique(wl[ring])] = True
+            onwall[0] = False
+            wall = (dbg <= Q["bgde"]) & (~m | onwall[wl])
+            reg = (reg & ~wall).astype(np.uint8)
+            notbg = np.clip((dbg - 0.6 * Q["bgde"]) / (0.6 * Q["bgde"]), 0, 1).astype(np.float32)
             reg = cv2.morphologyEx(reg, cv2.MORPH_OPEN, R(2))
+        # white or grey cloth (a shirt collar) is never skin
+        # (only where the segmenter said body: a bright stripe on a face is also near-white)
+        cloth = (L > lmed + 10) & ((chroma < Q["cloth_c"]) | (B < Q["cloth_b"])) & (cat == BODY_SKIN)
+        cloth = cv2.dilate(cloth.astype(np.uint8), R(1)).astype(bool)
+        reg = (reg & ~cloth).astype(np.uint8)
         rf = reg.astype(np.float32)
         regions |= reg
 
@@ -167,7 +206,9 @@ def correct(bgr, cat, P):
         nL = L + lstar(nY) - lstar(Y)
 
         # Fade the correction out towards the edge of the region: no hard seams.
-        fe = cv2.GaussianBlur(cv2.erode(rf, R(3)), (0, 0), 3 * k) * rf
+        fe = np.clip(cv2.GaussianBlur(cv2.dilate(rf, R(2)), (0, 0), 2 * k) * 2, 0, 1)
+        fe *= cv2.dilate(rf, R(4)) * np.maximum(notbg, rf)   # never spill onto the wall
+        fe *= 1 - cv2.GaussianBlur(cloth.astype(np.float32), (0, 0), k)   # ... or the collar
         for c, new in enumerate((nL, nA, nB)):
             out[..., c] += fe * (new - lab[..., c])
 
@@ -178,11 +219,16 @@ def correct(bgr, cat, P):
 def save_like(src, dst, bgr):
     """Write dst keeping src's colour profile (e.g. Display P3), EXIF and resolution."""
     from PIL import Image
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    except ImportError:
+        pass
     with Image.open(src) as im:
         info = im.info
         exif = im.getexif()
     if exif:
-        exif[0x0112] = 1  # pixels are already upright as OpenCV read them
+        exif[0x0112] = 1  # pixels were made upright when read
     kw = {k: info[k] for k in ("icc_profile", "dpi") if k in info}
     if exif:
         kw["exif"] = exif.tobytes()
@@ -209,10 +255,11 @@ def main():
             ap.error(f"unknown key {k}")
         P[k] = type(P[k])(float(v))
 
-    bgr = cv2.imread(args.input, cv2.IMREAD_COLOR)
-    if bgr is None:
-        ap.error(f"cannot read {args.input}")
-    cat = segment(args.input, args.cache)
+    try:
+        bgr = load(args.input)
+    except Exception as e:
+        ap.error(f"cannot read {args.input}: {e}")
+    cat = segment(bgr, args.cache)
     if cat.shape != bgr.shape[:2]:
         cat = cv2.resize(cat, bgr.shape[1::-1], interpolation=cv2.INTER_NEAREST)
     res, S, regions = correct(bgr, cat, P)
