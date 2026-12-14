@@ -41,6 +41,8 @@ DEFAULTS = dict(
     gmin=0.7,   # brightness gain limits
     gmax=1.7,
     lum=1.0,    # brightness correction strength, 0..1
+    soften=0.7,  # 0..1: smooth leftover bright/dark edges around stripes
+    soft_s=9.0,  # blur (px) of that smoothing
     bgde=7.0,   # Lab distance under which a pixel counts as background spill
     grow=14,    # px to grow the face mask (forehead under a stripe is often called hair)
     min_area=500,
@@ -137,6 +139,16 @@ def correct(bgr, cat, P):
         Yr = mblur(Y, w + 1e-3 * rf, P["rs"])
         g = np.clip(Yr / np.maximum(Yl, 1e-4), P["gmin"], P["gmax"])
         nY = Y * g ** (s * P["lum"])
+
+        # Soften what is left of the stripe edges: around the stripes, replace
+        # the mid-scale brightness with a wider, smoother version of itself.
+        if P["soften"] > 0:
+            zone = cv2.GaussianBlur(cv2.dilate(s, disk(4)), (0, 0), 4) * rf
+            zone = np.clip(zone * 1.5, 0, 1) * P["soften"]
+            logY = np.log(np.maximum(nY, 1e-4))
+            mid = mblur(logY, rf, P["ls"] * 0.75)
+            wide = mblur(logY, rf, P["soft_s"])
+            nY = np.exp(logY + zone * (wide - mid))
         nL = np.where(nY > 0.008856, 116 * np.cbrt(np.clip(nY, 0, None)) - 16, 903.3 * nY)
 
         sel = reg > 0
