@@ -54,7 +54,9 @@ DEFAULTS = dict(
     gmax=1.7,
     lum=1.0,    # brightness correction strength, 0..1
     soften=0.7,  # 0..1: smooth leftover bright/dark edges around stripes
-    soft_s=9.0,  # blur (px) of that smoothing
+    soft_s=9.0,
+    smooth=0.6,    # 0..1: calm fine skin texture in the corrected area
+    smooth_c=6.0,  # ... edges stronger than this (Lab L) are kept sharp  # blur (px) of that smoothing
     bgde=7.0,   # Lab distance under which a pixel counts as background spill
     grow=14,
     neck=3.0,
@@ -216,6 +218,14 @@ def correct(bgr, cat, P):
             nY = np.exp(logY + zone * (wide - mid))
         lstar = lambda y: np.where(y > 0.008856, 116 * np.cbrt(np.clip(y, 0, None)) - 16, 903.3 * y)
         nL = L + lstar(nY) - lstar(Y)
+
+        # Flattening the stripes' shading makes skin texture stand out; calm the
+        # finest detail with an edge-preserving filter, most where the stripes were.
+        if Q["smooth"] > 0:
+            nL32 = nL.astype(np.float32)
+            calm = cv2.bilateralFilter(nL32, 0, Q["smooth_c"], 1.5 * k)
+            ws = Q["smooth"] * (0.4 + 0.6 * cv2.GaussianBlur(cv2.dilate(s, R(3)), (0, 0), 2 * k)) * (1 - hair)
+            nL = nL32 + ws * (calm - nL32)
 
         # Fade the correction out towards the edge of the region: no hard seams.
         fe = np.clip(cv2.GaussianBlur(cv2.dilate(rf, R(2)), (0, 0), 2 * k) * 2, 0, 1)
