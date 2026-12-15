@@ -1,0 +1,77 @@
+"""Command line: import exports into a blog checkout. See ../README.md."""
+import argparse
+import sys
+from pathlib import Path
+
+from . import openlibrary
+from .parse import DNF_SHELVES, parse
+from .render import render
+from .slugs import SlugBook, book_key, read_posts, scan_site
+
+
+def main(argv=None, lookup_fn=None):
+    p = argparse.ArgumentParser(prog="book-import", description="Import Goodreads, StoryGraph or Audible-list CSVs as book posts.")
+    p.add_argument("files", nargs="+", type=Path)
+    p.add_argument("--blog", type=Path, default=Path.home() / "dev" / "blog", help="blog checkout (default ~/dev/blog)")
+    p.add_argument("--write", action="store_true", help="write the posts (default: dry run)")
+    p.add_argument("--want", action="store_true", help="also import to-read shelves as want posts")
+    p.add_argument("--dnf-shelf", action="append", help="Goodreads shelf that means did-not-finish (repeatable)")
+    p.add_argument("--cache", type=Path, default=openlibrary.DEFAULT_CACHE, help="Open Library cache file")
+    args = p.parse_args(argv)
+    lookup_fn = lookup_fn or (lambda read: openlibrary.lookup(read, cache_path=args.cache))
+
+    reads = [r for f in args.files for r in parse(f, want=args.want, dnf_shelves=args.dnf_shelf or DNF_SHELVES)]
+    reads.sort(key=lambda r: (r.date, r.source, r.title))
+
+    existing, taken = scan_site(args.blog)
+    slugs = SlugBook(existing, taken)
+    imported, ended = set(), set()
+    for _, fm in read_posts(args.blog):
+        imported.add(fm.get("importedKey"))
+        if fm.get("bookKind") in ("finished", "dnf"):
+            ended.add((book_key(fm["readOf"]), fm["bookKind"], str(fm.get("date", ""))[:10]))
+
+    planned, skipped, unmatched, estimated = [], 0, 0, 0
+    used = set()
+    for read in reads:
+        key = f"{read.source}:{read.source_id}:{read.read_index}"
+        if key in imported:
+            skipped += 1
+            continue
+        read_of = lookup_fn(read)
+        bk = book_key(read_of)
+        ident = (bk, read.kind, read.date.isoformat())
+        if read.kind != "want" and ident in ended:
+            skipped += 1
+            continue
+        slug = slugs.slug_for(read_of)
+        second = 0
+        while True:
+            path, text = render(read, read_of, slug, second)
+            if path not in used and not (args.blog / path).exists():
+                break
+            second += 1
+        used.add(path)
+        imported.add(key)
+        ended.add(ident)
+        planned.append((path, text))
+        unmatched += "olidWork" not in read_of
+        estimated += read.date_estimated
+
+    for path, text in planned:
+        if args.write:
+            target = args.blog / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+        else:
+            print(f"  {path}  {text.splitlines()[3][7:]}")
+    verb = "wrote" if args.write else "would write"
+    print(f"{verb} {len(planned)}; skipped {skipped} already imported or duplicate")
+    print(f"no Open Library match: {unmatched}; estimated dates (date added): {estimated}")
+    if not args.write and planned:
+        print("dry run: rerun with --write to create the files")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

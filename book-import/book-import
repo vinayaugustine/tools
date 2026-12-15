@@ -1,0 +1,23 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10"
+# dependencies = []
+# ///
+"""Import Goodreads, StoryGraph and Audible-list CSVs as blog book posts.
+
+Writes content/posts/YYYY/MM/DD/HHMMSS.md files into a blog checkout, one per
+finished or abandoned read (and per to-read book with --want). Dry run unless
+--write is given; rerunning skips books already imported.
+
+Usage:
+  ./book-import FILE... [--blog ~/dev/blog] [--write] [--want]
+                        [--dnf-shelf NAME] [--cache PATH]
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from book_import.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())
