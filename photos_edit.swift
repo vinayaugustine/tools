@@ -4,11 +4,11 @@
 // iCloud Photos. The image work is done by face_stripes.py (next to this file); this tool only
 // fetches the full-size image from Photos and hands the result back.
 //
-// Build (macOS 14 or later, with the Xcode command-line tools):
+// Build (macOS 14 or later, with the Xcode command-line tools), from this file's folder:
 //
-//   swiftc -O scripts/photos_edit.swift -o ~/bin/photos-edit \
+//   swiftc -O photos_edit.swift -o ~/bin/photos-edit \
 //     -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist \
-//     -Xlinker scripts/photos_edit-Info.plist
+//     -Xlinker photos_edit-Info.plist
 //
 // The first run asks whether Terminal may use your photos. face_stripes.py needs a Python that
 // has opencv-python-headless, mediapipe, numpy, pillow and pillow-heif (pass it with --python
