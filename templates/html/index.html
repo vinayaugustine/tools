@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tool name</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 48rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  textarea { width: 100%; min-height: 10rem; font: 0.9rem ui-monospace, monospace; box-sizing: border-box; }
+  button { font: inherit; padding: 0.4rem 0.9rem; }
+  #output { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Tool name</h1>
+<p>One sentence: what it does. Everything happens in this page; nothing is uploaded.</p>
+
+<label for="input">Input</label>
+<textarea id="input" placeholder="Paste here, or drop a file"></textarea>
+<p><button id="go">Convert</button></p>
+<pre id="output"></pre>
+
+<script type="module">
+const input = document.getElementById("input");
+const output = document.getElementById("output");
+
+function convert(text) {
+  return text; // the actual work goes here
+}
+
+document.getElementById("go").addEventListener("click", () => {
+  output.textContent = convert(input.value);
+});
+
+input.addEventListener("dragover", (e) => e.preventDefault());
+input.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file) input.value = await file.text();
+});
+</script>
+</body>
+</html>
