@@ -92,3 +92,12 @@ def test_audible_rows():
     a = by_title(reads, "Project Hail Mary")[0]
     assert (a.source, a.kind, a.date, a.rating, a.authors) == ("audible", "finished", dt.date(2026, 3, 4), 5.0, ["Andy Weir"])
     assert by_title(reads, "Some Audio")[0].rating is None
+
+
+def test_goodreads_exclusive_dnf_shelf(tmp_path):
+    lines = GR.read_text().splitlines()
+    row = lines[3].replace(",read,", ",did-not-finish,").replace(",dnf,dnf [#1],", ",,,")
+    path = tmp_path / "gr.csv"
+    path.write_text("\n".join([lines[0], row]) + "\n")
+    r = parse(path)[0]
+    assert (r.title, r.kind, r.date_estimated) == ("Ulysses", "dnf", False)

@@ -81,7 +81,7 @@ def _html_to_markdown(text):
 def _goodreads(row, want, dnf_shelves):
     shelf = row["Exclusive Shelf"].strip()
     shelves = {s.strip() for s in row["Bookshelves"].split(",")}
-    if any(s in shelves for s in dnf_shelves):
+    if shelf in dnf_shelves or any(s in shelves for s in dnf_shelves):
         kind = "dnf"
     elif shelf == "read":
         kind = "finished"
