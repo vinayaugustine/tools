@@ -14,7 +14,7 @@ body skin, then each person is corrected on their own.
      is kept, as the correction is a smooth gain.
 
 Usage:
-  python3 scripts/face_stripes.py IN.jpg OUT.jpg [--debug DIR] [--set key=value ...]
+  python3 face_stripes.py IN.jpg OUT.jpg [--debug DIR] [--set key=value ...]
 
 Needs: pip install opencv-python-headless mediapipe numpy pillow (+ pillow-heif for HEIC)
 (on a bare Linux box MediaPipe also needs libegl1 and libgles2).
