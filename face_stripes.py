@@ -1,4 +1,14 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10,<3.13"
+# dependencies = [
+#     "mediapipe",
+#     "numpy",
+#     "opencv-python-headless",
+#     "pillow",
+#     "pillow-heif",
+# ]
+# ///
 """Even out coloured light stripes (prism/rainbow bands, coloured shadows) on faces.
 
 Everything runs locally: MediaPipe's multiclass selfie segmenter finds face and
@@ -14,9 +24,11 @@ body skin, then each person is corrected on their own.
      is kept, as the correction is a smooth gain.
 
 Usage:
-  python3 face_stripes.py IN.jpg OUT.jpg [--debug DIR] [--set key=value ...]
+  ./face_stripes.py IN.jpg OUT.jpg [--debug DIR] [--set key=value ...]
+  (or: uv run face_stripes.py ...)
 
-Needs: pip install opencv-python-headless mediapipe numpy pillow (+ pillow-heif for HEIC)
+Needs uv (https://docs.astral.sh/uv/): it installs the dependencies listed
+above into a cached venv on first run.
 (on a bare Linux box MediaPipe also needs libegl1 and libgles2).
 The segmenter model is downloaded once to ~/.cache/face_stripes/.
 """
