@@ -10,9 +10,9 @@
 //     -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist \
 //     -Xlinker photos_edit-Info.plist
 //
-// The first run asks whether Terminal may use your photos. face_stripes.py needs a Python that
-// has opencv-python-headless, mediapipe, numpy, pillow and pillow-heif (pass it with --python
-// if it is not the python3 on your PATH).
+// The first run asks whether Terminal may use your photos. face_stripes.py runs through uv
+// (https://docs.astral.sh/uv/), which installs its dependencies on first use. To use your own
+// Python instead, pass one that has them with --python.
 //
 // Examples:
 //   photos-edit IMG_9539 --preview ~/Desktop/test.heic   try it; the library is not changed
@@ -47,7 +47,7 @@ let usage = """
     Other:
       --jpeg          save the edit as JPEG instead of HEIC
       --no-hdr        don't carry over the original's HDR gain map
-      --python PATH   Python to run face_stripes.py with (default: python3 on PATH)
+      --python PATH   Python to run face_stripes.py with (default: uv run --script)
       --script PATH   face_stripes.py (default: the one next to this tool's source)
       --keep DIR      keep the intermediate files in DIR
     """
@@ -70,7 +70,7 @@ struct Options {
     var revert = false
     var hdr = true
     var heic = true
-    var python = "python3"
+    var python: String?  // nil: run through uv
     var script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("face_stripes.py").path
     var keep: String?
@@ -205,7 +205,8 @@ func runFix(_ o: Options, input: URL, output: URL) throws {
     }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    p.arguments = [o.python, o.script, input.path, output.path] + o.sets.flatMap { ["--set", $0] }
+    let runner = o.python.map { [$0] } ?? ["uv", "run", "--script"]
+    p.arguments = runner + [o.script, input.path, output.path] + o.sets.flatMap { ["--set", $0] }
     try p.run()
     p.waitUntilExit()
     guard p.terminationStatus == 0 else {
