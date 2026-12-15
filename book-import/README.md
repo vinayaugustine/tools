@@ -10,7 +10,8 @@ Imports Goodreads, StoryGraph and hand-listed Audible reading history as book po
 Without `--write` it only lists what it would create. Options: `--want` also imports
 to-read shelves (off by default), `--dnf-shelf NAME` names a Goodreads shelf that means
 did-not-finish (default `dnf`, `did-not-finish`), `--cache PATH` moves the Open Library cache
-(default `~/.cache/book-import/openlibrary.json`).
+(default `~/.cache/book-import/openlibrary.json`). `--skip-added-date YYYY/MM/DD` (repeatable)
+skips reads that have no read date and were added on that day, for bulk imports whose *Date Added* means nothing.
 
 The Audible list is a CSV you write by hand (Audible has no export):
 

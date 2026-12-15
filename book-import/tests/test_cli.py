@@ -68,3 +68,15 @@ def test_cross_site_same_book_shares_slug(tmp_path):
 def test_missing_open_library_match_is_reported(tmp_path, capsys):
     main([str(FIX / "audible.csv"), "--blog", str(tmp_path)], lookup_fn=lambda r: {"type": "cite", "name": r.title, "author": r.authors})
     assert "no Open Library match: 2" in capsys.readouterr().out
+
+
+def test_skip_added_date_skips_only_estimated_reads(tmp_path, capsys):
+    run(tmp_path, FIX / "goodreads.csv", "--write", "--skip-added-date", "2020/05/06")
+    titles = " ".join(p.read_text() for p in posts(tmp_path))
+    assert len(posts(tmp_path)) == 3 and "The Dispossessed" not in titles
+    assert "skipped 1 undated by --skip-added-date" in capsys.readouterr().out
+
+
+def test_skip_added_date_keeps_real_dates_on_that_day(tmp_path):
+    run(tmp_path, FIX / "goodreads.csv", "--write", "--skip-added-date", "2023/03/10")   # Piranesi's real Date Read
+    assert len(posts(tmp_path)) == 4

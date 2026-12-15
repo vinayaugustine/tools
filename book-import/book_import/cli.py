@@ -16,11 +16,17 @@ def main(argv=None, lookup_fn=None):
     p.add_argument("--write", action="store_true", help="write the posts (default: dry run)")
     p.add_argument("--want", action="store_true", help="also import to-read shelves as want posts")
     p.add_argument("--dnf-shelf", action="append", help="Goodreads shelf that means did-not-finish (repeatable)")
+    p.add_argument("--skip-added-date", action="append", default=[], metavar="YYYY/MM/DD",
+                   help="skip reads with no read date whose Date Added is this day (a bulk import); repeatable")
     p.add_argument("--cache", type=Path, default=openlibrary.DEFAULT_CACHE, help="Open Library cache file")
     args = p.parse_args(argv)
     lookup_fn = lookup_fn or (lambda read: openlibrary.lookup(read, cache_path=args.cache))
 
     reads = [r for f in args.files for r in parse(f, want=args.want, dnf_shelves=args.dnf_shelf or DNF_SHELVES)]
+    bulk = {d.replace("/", "-") for d in args.skip_added_date}
+    before = len(reads)
+    reads = [r for r in reads if not (r.date_estimated and r.date.isoformat() in bulk)]
+    bulk_skipped = before - len(reads)
     reads.sort(key=lambda r: (r.date, r.source, r.title))
 
     existing, taken = scan_site(args.blog)
@@ -67,6 +73,8 @@ def main(argv=None, lookup_fn=None):
             print(f"  {path}  {text.splitlines()[3][7:]}")
     verb = "wrote" if args.write else "would write"
     print(f"{verb} {len(planned)}; skipped {skipped} already imported or duplicate")
+    if bulk:
+        print(f"skipped {bulk_skipped} undated by --skip-added-date")
     print(f"no Open Library match: {unmatched}; estimated dates (date added): {estimated}")
     if not args.write and planned:
         print("dry run: rerun with --write to create the files")
