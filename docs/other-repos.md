@@ -8,8 +8,8 @@ there ends up in this repo:
 ## Tools
 
 Standalone tools (scripts, converters, one-off utilities that are not part of
-this project's own build) live in the tools repo, at `~/dev/tools` locally, not
-here. When asked to "build a tool in the tools repo", or when a task needs a tool
+this project's own build) live in the tools repo, not here: `~/dev/tools`
+locally, or https://github.com/vinayaugustine/tools from a cloud session. When asked to "build a tool in the tools repo", or when a task needs a tool
 like that, make it there and follow `~/dev/tools/AGENTS.md`. In this repo,
 change only what uses the tool, and link the tool's folder from the issue or PR.
 ```

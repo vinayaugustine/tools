@@ -79,6 +79,9 @@ export". The tool belongs **here**, not in the repo the request came from.
 - Locally this repo is at `~/dev/tools`. Make the tool there, even when the
   session was started in another repo: use absolute paths, and run git with
   `git -C ~/dev/tools`.
+- In a cloud session, or anywhere `~/dev/tools` is missing, clone
+  `https://github.com/vinayaugustine/tools`, work on a branch named
+  `<tool-name>`, push it and open a pull request there.
 - Read the originating issue (`gh issue view 14 -R vinayaugustine/blog`) for
   requirements, sample data and what the output will feed into.
 - Put the issue link in the tool's `## Origin` section and in the commit message.
@@ -88,16 +91,21 @@ export". The tool belongs **here**, not in the repo the request came from.
 - Report back with both: the commit here, and any change there. Comment on the
   issue only if asked.
 
-If this repo is not reachable (a cloud session without it, for instance), do not
-quietly build the tool in the other repo. Say so. If the person still wants it
-built there, put it in a single `<tool-name>/` folder laid out exactly as it
-would be here, on a branch named `tools/<tool-name>`, so it can be moved over
-with its history (`git format-patch` + `git am --directory=`).
+If neither copy of this repo is reachable, do not quietly build the tool in the
+other repo. Say so and stop.
 
 `docs/other-repos.md` has the paragraph other repos put in their own AGENTS.md
 to send this kind of work here.
 
 ## Git
 
-- Commit straight to `main` unless asked for a branch. Push only when asked.
+The repo has two remotes that mirror each other both ways: `origin`
+(self-hosted, reachable only from home machines) and GitHub
+(`github.com/vinayaugustine/tools`). A push to either one shows up on the
+other.
+
+- Locally, commit straight to `main` unless asked for a branch. Push only when
+  asked.
+- In a cloud session, use a branch and a pull request on GitHub, never a push to
+  `main`.
 - One tool per commit where possible, message prefixed with the tool name.
