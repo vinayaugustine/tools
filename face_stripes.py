@@ -257,6 +257,8 @@ def save_like(src, dst, bgr):
     out = Image.fromarray(bgr[..., ::-1])
     if dst.lower().endswith((".jpg", ".jpeg")):
         kw.update(quality=95, subsampling=0)
+    elif dst.lower().endswith((".heic", ".heif")):
+        kw.update(quality=90)  # pillow-heif's default is much lower
     out.save(dst, **kw)
 
 
