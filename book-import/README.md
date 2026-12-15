@@ -1,0 +1,40 @@
+# book-import
+
+Imports Goodreads, StoryGraph and hand-listed Audible reading history as book posts for the blog, so `/books/` and `/books/<year>/` cover past reading.
+
+## Use
+
+    ./book-import goodreads_library_export.csv storygraph.csv audible.csv --blog ~/dev/blog
+    ./book-import goodreads_library_export.csv --blog ~/dev/blog --write
+
+Without `--write` it only lists what it would create. Options: `--want` also imports
+to-read shelves (off by default), `--dnf-shelf NAME` names a Goodreads shelf that means
+did-not-finish (default `dnf`, `did-not-finish`), `--cache PATH` moves the Open Library cache
+(default `~/.cache/book-import/openlibrary.json`).
+
+The Audible list is a CSV you write by hand (Audible has no export):
+
+    title,author,date_finished,rating
+    Project Hail Mary,Andy Weir,2026/03/04,5
+
+Tests: `uv run --with pytest pytest`.
+
+## Notes
+
+- One post per read: `finished`, `dnf` (readStatus `abandoned`) or, with `--want`, `want`.
+  Currently-reading is never imported. StoryGraph *Dates Read* gives one post per read; Goodreads
+  gives one (its *Read Count* does not say when the earlier reads were).
+- Posts are dated noon New York time on the day read, written to `content/posts/YYYY/MM/DD/HHMMSS.md`
+  (seconds bumped on a same-day clash) with `importedFrom` and `importedKey` in the front matter.
+  A read with no date uses *Date Added* and gets `dateEstimated: true`.
+- Covers and OLIDs come from Open Library by ISBN, else by title and author. If it has no match, or is
+  unreachable, the post is still written without them.
+- Slugs follow the Indiekit book plugin and reuse the slug of any book already posted on the site.
+  The plugin itself can't see posts written this way, so a later post about an imported book relies on
+  that match when you write the slug by hand.
+- Rerunning is safe: reads already imported, or the same book finished the same day from another site,
+  are skipped.
+
+## Origin
+
+Made for https://github.com/vinayaugustine/blog/issues/14.
