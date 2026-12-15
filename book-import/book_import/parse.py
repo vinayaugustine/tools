@@ -92,7 +92,8 @@ def _goodreads(row, want, dnf_shelves):
     added = _date(row["Date Added"])
     read = _date(row["Date Read"]) if kind != "want" else None
     authors = [row["Author"].strip()] + [a.strip() for a in row["Additional Authors"].split(",") if a.strip()]
-    return [Read("goodreads", row["Book Id"], row["Title"].strip(), authors,
+    title = re.sub(r"\s+\([^()]*#\d+[^()]*\)$", "", row["Title"].strip())   # "Title (Series, #2)"
+    return [Read("goodreads", row["Book Id"], title, authors,
                  _isbn(row["ISBN13"]) or _isbn(row["ISBN"]), kind, read or added, read is None and kind != "want",
                  _rating(row["My Rating"]), _html_to_markdown(row["My Review"]))]
 

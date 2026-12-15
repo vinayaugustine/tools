@@ -101,3 +101,10 @@ def test_goodreads_exclusive_dnf_shelf(tmp_path):
     path.write_text("\n".join([lines[0], row]) + "\n")
     r = parse(path)[0]
     assert (r.title, r.kind, r.date_estimated) == ("Ulysses", "dnf", False)
+
+
+def test_goodreads_series_suffix_stripped_from_title(tmp_path):
+    lines = GR.read_text().splitlines()
+    path = tmp_path / "gr.csv"
+    path.write_text("\n".join([lines[0], lines[1].replace(",Piranesi,", ",Piranesi (Vera Wong #2),")]) + "\n")
+    assert parse(path)[0].title == "Piranesi"
