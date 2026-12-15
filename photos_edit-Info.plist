@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>local.face-stripes.photos-edit</string>
+	<key>CFBundleName</key>
+	<string>photos-edit</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Reads a photo, fixes the light stripes on faces, and saves the fix as an edit you can revert.</string>
+</dict>
+</plist>
