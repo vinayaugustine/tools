@@ -94,19 +94,32 @@ def _fallback(read, isbn):
     return cite
 
 
+def _words(text):
+    return {w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) >= 4}
+
+
+def _plausible(read, cite):
+    """Open Library sometimes returns another book for an ISBN. Trust it only if its title shares a
+    word (4+ letters) with the exported one, or one of the titles has no such word to compare."""
+    a, b = _words(read.title), _words(cite.get("name"))
+    return not a or not b or bool(a & b)
+
+
 def lookup(read, fetch=_http_get, cache_path=DEFAULT_CACHE):
     isbn = normalise_isbn(read.isbn)
     key = isbn or f"{read.title.lower()}|{(read.authors or [''])[0].lower()}"
     cache_path = Path(cache_path)
     cache = json.loads(cache_path.read_text()) if cache_path.exists() else {}
     if key in cache:
-        return cache[key]
+        return cache[key] if _plausible(read, cache[key]) else _fallback(read, isbn)
     try:
         cite = (_by_isbn(isbn, fetch) if isbn else None) or _by_search(read, fetch)
     except Exception:  # Open Library down: don't cache, use the export's fields
         return _fallback(read, isbn)
     cite = cite or _fallback(read, isbn)
     cache[key] = cite
+    if not _plausible(read, cite):
+        cite = _fallback(read, isbn)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     cache_path.write_text(json.dumps(cache, indent=1, sort_keys=True))
     return cite

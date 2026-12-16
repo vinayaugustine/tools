@@ -73,3 +73,29 @@ def test_isbn10_and_13_normalised(tmp_path):
     f = Fake(ISBN_PAGES)
     lookup(make_read(isbn="978-0-356-51792-6"), fetch=f, cache_path=tmp_path / "c.json")
     assert f.calls[0] == f"{OL}/isbn/9780356517926.json"
+
+
+def _wrong_title_pages(title):
+    edition = dict(EDITION, title=title)
+    return {f"{OL}/isbn/9780356517926.json": edition, f"{OL}/authors/OL1A.json": {"name": "Ann Leckie"}}
+
+
+def test_title_sharing_no_word_with_export_is_distrusted(tmp_path):
+    read = make_read(title="The Persuaders: At the Frontlines of the Fight", authors=("Anand Giridharadas",))
+    cite = lookup(read, fetch=Fake(_wrong_title_pages("Persuasion")), cache_path=tmp_path / "c.json")
+    assert cite == {"type": "cite", "name": "The Persuaders: At the Frontlines of the Fight",
+                    "author": ["Anand Giridharadas"], "isbn": "9780356517926"}
+
+
+def test_distrust_applies_to_cached_entries(tmp_path):
+    read = make_read(title="Scott Pilgrim & The Infinite Sadness", authors=("Bryan Lee O'Malley",))
+    cache = tmp_path / "c.json"
+    lookup(make_read(title="Untitled"), fetch=Fake(_wrong_title_pages("Untitled")), cache_path=cache)   # cached as found
+    cite = lookup(read, fetch=Fake({}), cache_path=cache)
+    assert cite["name"] == "Scott Pilgrim & The Infinite Sadness" and "olidWork" not in cite
+
+
+def test_edition_naming_differences_are_trusted(tmp_path):
+    read = make_read(title="Monstress Volume 1: Awakening", authors=("Marjorie Liu",))
+    cite = lookup(read, fetch=Fake(_wrong_title_pages("Monstress, Vol. 1")), cache_path=tmp_path / "c.json")
+    assert cite["name"] == "Monstress, Vol. 1" and cite["olidWork"] == "OL31115154W"
