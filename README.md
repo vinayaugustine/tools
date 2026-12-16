@@ -7,6 +7,10 @@ Small tools, each in its own folder. Most were built with an AI coding agent; se
 
 - [face-stripes](face-stripes/): Evens out coloured light stripes (prism bands, coloured shadows) on faces in a photo, and saves the fix as a revertible edit in Apple Photos.
 
+## Books
+
+- [book-import](book-import/): Imports Goodreads, StoryGraph and hand-listed Audible reading history as book posts for the blog, so `/books/` and `/books/<year>/` cover past reading.
+
 ## Starting a tool
 
 Copy a template from [templates/](templates/) (`python`, `swift`, `html`), then
