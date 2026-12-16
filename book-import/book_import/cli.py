@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from . import openlibrary
-from .parse import DNF_SHELVES, parse
+from .parse import DNF_SHELVES, normalise_format, parse
 from .render import render
 from .slugs import SlugBook, book_key, read_posts, scan_site
 
@@ -54,7 +54,9 @@ def main(argv=None, lookup_fn=None):
         if key in imported:
             skipped += 1
             continue
-        read_of = lookup_fn(read)
+        read_of = dict(lookup_fn(read))
+        if normalise_format(read.format):
+            read_of["format"] = normalise_format(read.format)
         bk = book_key(read_of)
         ident = (bk, read.kind, read.date.isoformat())
         if read.kind != "want" and ident in ended:

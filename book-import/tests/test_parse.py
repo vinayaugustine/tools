@@ -113,3 +113,18 @@ def test_goodreads_series_suffix_stripped_from_title(tmp_path):
 def test_format_is_kept():
     assert by_title(parse(GR), "Piranesi")[0].format == "Hardcover"
     assert by_title(parse(SG), "Gideon the Ninth")[0].format == "paperback"
+
+
+import pytest
+
+from book_import.parse import normalise_format
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Audible Audio", "audio"), ("Audio CD", "audio"), ("audio", "audio"),
+    ("Kindle Edition", "ebook"), ("ebook", "ebook"), ("digital", "ebook"),
+    ("Paperback", "print"), ("hardcover", "print"), ("Mass Market Paperback", "print"),
+    ("Board Book", "print"), ("Unknown Binding", "print"), ("", ""),
+])
+def test_normalise_format(text, expected):
+    assert normalise_format(text) == expected

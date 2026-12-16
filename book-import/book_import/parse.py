@@ -25,6 +25,18 @@ class Read:
     format: str = ""   # Goodreads Binding / StoryGraph Format
 
 
+def normalise_format(text) -> str:
+    """Goodreads Binding / StoryGraph Format to print | ebook | audio ("" when unknown)."""
+    t = (text or "").strip().lower()
+    if not t:
+        return ""
+    if "audio" in t:
+        return "audio"
+    if any(w in t for w in ("kindle", "ebook", "e-book", "digital")):
+        return "ebook"
+    return "print"
+
+
 def detect(path) -> str:
     with open(path, newline="", encoding="utf-8-sig") as f:
         header = set(next(csv.reader(f)))
