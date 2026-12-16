@@ -55,3 +55,29 @@ def test_scan_site_reads_existing_posts(tmp_path):
     (d / "other.md").write_text("---\ntitle: Plain\n---\nx\n")
     existing, taken = scan_site(tmp_path)
     assert existing == {"olid:OL31115154W": "translation-state"} and taken == {"translation-state"}
+
+
+def slug(name, author="Some Author"):
+    return SlugBook({}, set()).slug_for(cite(name, author))
+
+
+def test_subtitle_after_colon_is_cut():
+    assert slug("The Self-Driven Child: The Science and Sense of Giving Your Kids More Control") == "the-self-driven-child"
+    assert slug("The Persuaders: At the Frontlines of the Fight for Hearts") == "the-persuaders"
+    assert slug("The Burglary: The Discovery of J. Edgar Hoover's Secret FBI") == "the-burglary"
+
+
+def test_parenthetical_is_cut_and_movie_tie_in_edition_dropped():
+    assert slug("A Wrinkle in Time Movie Tie-in Edition (A Wrinkle in Time Quintet)") == "a-wrinkle-in-time"
+    assert slug("Armageddon's Children (The Genesis of Shannara, Book 1)") == "armageddon-s-children"
+
+
+def test_volume_titles_are_not_merged():
+    assert slug("Saga: Volume Three") == "saga-volume-three"
+    assert slug("Y: The Last Man, Book 4") == "y-the-last-man-book-4"       # also: cut would leave only "y"
+    assert slug("Monstress, Vol. 2") == "monstress-vol-2"
+
+
+def test_short_titles_and_digits_unchanged():
+    assert slug("Piranesi") == "piranesi"
+    assert slug("1984", "George Orwell") == "1984-orwell"

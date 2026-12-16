@@ -21,6 +21,23 @@ def slugify(text):
     return re.sub(r"[^\w]+", "-", _strip(text)).strip("-")
 
 
+_VOLUME = re.compile(r"\b(vol|volume|book|part|deluxe)\b", re.I)
+
+
+def slug_base(name):
+    """slugify(name), shortened: drop a parenthetical, a subtitle after a colon and a trailing
+    "Movie Tie-in Edition". A colon is left alone when the rest names a volume ("Saga: Volume
+    Three") or the cut would leave a stub of under 4 characters ("Y: The Last Man")."""
+    name = str(name or "")
+    name = re.sub(r"\s*\(.*$", "", name)
+    if ":" in name:
+        head, rest = name.split(":", 1)
+        if len(slugify(head)) >= 4 and not _VOLUME.search(rest):
+            name = head
+    name = re.sub(r"[\s,-]*movie tie-in edition$", "", name, flags=re.I)
+    return slugify(name)
+
+
 def _first_author(read_of):
     a = read_of.get("author")
     a = a[0] if isinstance(a, list) and a else a
@@ -43,7 +60,7 @@ class SlugBook:
         key = book_key(read_of)
         if key in self.existing:
             return self.existing[key]
-        title = slugify(read_of.get("name"))
+        title = slug_base(read_of.get("name"))
         parts = _first_author(read_of).split()
         surname = slugify(parts[-1]) if parts else ""
         if not re.fullmatch(r"\d+", title) and title not in self.taken:
