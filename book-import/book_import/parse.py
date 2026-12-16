@@ -23,6 +23,7 @@ class Read:
     review: str
     read_index: int = 0
     format: str = ""   # Goodreads Binding / StoryGraph Format
+    link: str = ""     # Audible-list url column
 
 
 def normalise_format(text) -> str:
@@ -138,4 +139,5 @@ def _storygraph(row, want, dnf_shelves):
 def _audible(row, want, dnf_shelves):
     author = row["author"].strip()
     return [Read("audible", f"{_norm(row['title'])}|{_norm(author)}", row["title"].strip(), [author], None,
-                 "finished", _date(row["date_finished"]), False, _rating(row.get("rating")), "")]
+                 "finished", _date(row["date_finished"]), False, _rating(row.get("rating")), "",
+                 format="audio", link=(row.get("url") or "").strip())]

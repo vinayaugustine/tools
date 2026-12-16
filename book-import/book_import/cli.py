@@ -4,13 +4,13 @@ import csv
 import sys
 from pathlib import Path
 
-from . import openlibrary
+from . import editions, openlibrary
 from .parse import DNF_SHELVES, normalise_format, parse
 from .render import render
 from .slugs import SlugBook, book_key, read_posts, scan_site
 
 
-def main(argv=None, lookup_fn=None):
+def main(argv=None, lookup_fn=None, fetch_fn=None):
     p = argparse.ArgumentParser(prog="book-import", description="Import Goodreads, StoryGraph or Audible-list CSVs as book posts.")
     p.add_argument("files", nargs="+", type=Path)
     p.add_argument("--blog", type=Path, default=Path.home() / "dev" / "blog", help="blog checkout (default ~/dev/blog)")
@@ -55,8 +55,12 @@ def main(argv=None, lookup_fn=None):
             skipped += 1
             continue
         read_of = dict(lookup_fn(read))
-        if normalise_format(read.format):
-            read_of["format"] = normalise_format(read.format)
+        fmt = normalise_format(read.format)
+        if fmt:
+            read_of["format"] = fmt
+        link = editions.lookup_link(read.link, fetch_fn or editions._fetch_text) if read.link else None
+        if link:   # the platform's data wins, but Open Library keeps url/olidWork
+            read_of.update({k: v for k, v in link.items() if v and k not in ("type", "url", "olidWork")})
         bk = book_key(read_of)
         ident = (bk, read.kind, read.date.isoformat())
         if read.kind != "want" and ident in ended:

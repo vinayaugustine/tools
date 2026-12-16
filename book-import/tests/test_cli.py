@@ -109,3 +109,62 @@ def test_review_skips_marked_rows_only(tmp_path):
         w.writerows(rows)
     run(tmp_path, FIX / "goodreads.csv", "--review", out, "--write")
     assert len(posts(tmp_path)) == 2
+
+
+AUDIBLE_HTML = (FIX / "audible-pd.html").read_text(encoding="utf-8")
+AUDIBLE_URL = "https://www.audible.com/pd/Project-Hail-Mary-Audiobook/B08G9PRS1K?ref=x"
+
+
+def audible_csv(tmp_path, url=None):
+    f = tmp_path / "list.csv"
+    if url is None:
+        f.write_text("title,author,date_finished,rating\nProject Hail Mary,Andy Weir,2026/03/04,5\n")
+    else:
+        f.write_text(f"title,author,date_finished,rating,url\nProject Hail Mary,Andy Weir,2026/03/04,5,{url}\n")
+    return f
+
+
+def run_with_fetch(blog, csv_path, fetch):
+    main([str(csv_path), "--write", "--blog", str(blog)], lookup_fn=fake_lookup, fetch_fn=fetch)
+    (post,) = posts(blog)
+    return post.read_text()
+
+
+def test_audible_url_adds_edition_fields(tmp_path):
+    seen = []
+    text = run_with_fetch(tmp_path, audible_csv(tmp_path, AUDIBLE_URL), lambda u: seen.append(u) or AUDIBLE_HTML)
+    assert seen == ["https://www.audible.com/pd/B08G9PRS1K"]
+    for line in ('title: "Finished listening to Project Hail Mary ', "  format: audio", "  platform: audible",
+                 "  platformUrl: https://www.audible.com/pd/B08G9PRS1K", "  platformId: B08G9PRS1K",
+                 "  photo: https://m.media-amazon.com/images/I/51POf8gOyLL._SL500_.jpg",
+                 "  narrator:", '    - "Ray Porter"', "  olidWork: OLproject-hail-mary"):
+        assert line in text, line
+
+
+def test_audible_row_without_url_is_audio_only(tmp_path):
+    text = run_with_fetch(tmp_path, audible_csv(tmp_path), lambda u: 1 / 0)
+    assert "  format: audio" in text
+    assert "platform" not in text and "narrator" not in text
+
+
+def test_failed_fetch_keeps_platform_fields(tmp_path):
+    def boom(url):
+        raise OSError("down")
+    text = run_with_fetch(tmp_path, audible_csv(tmp_path, AUDIBLE_URL), boom)
+    assert "  platform: audible" in text and "  platformId: B08G9PRS1K" in text
+    assert "narrator" not in text and 'title: "Finished listening to Project Hail Mary ' in text
+
+
+def test_non_audible_url_is_not_fetched(tmp_path):
+    text = run_with_fetch(tmp_path, audible_csv(tmp_path, "https://www.example.com/book?x=1"), lambda u: 1 / 0)
+    assert "  platform: example.com" in text and "  platformUrl: https://www.example.com/book" in text
+
+
+def test_goodreads_audio_binding_gets_listening_title(tmp_path):
+    f = tmp_path / "gr.csv"
+    header = (FIX / "goodreads.csv").read_text().splitlines()[0]
+    f.write_text(header + "\n" + '1,Piranesi,Susanna Clarke,"Clarke, Susanna",,,,5,4.2,X,Audible Audio,272,2020,2020,2023/03/10,2023/01/01,,,read,,,,1,0\n')
+    main([str(f), "--write", "--blog", str(tmp_path)], lookup_fn=fake_lookup)
+    (post,) = posts(tmp_path)
+    text = post.read_text()
+    assert "  format: audio" in text and 'title: "Finished listening to Piranesi ' in text

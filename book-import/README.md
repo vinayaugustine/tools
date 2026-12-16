@@ -18,6 +18,11 @@ The Audible list is a CSV you write by hand (Audible has no export):
     title,author,date_finished,rating
     Project Hail Mary,Andy Weir,2026/03/04,5
 
+Every Audible-list row is recorded as an audiobook (`format: audio`, so the post says "listening").
+An optional `url` column takes an Audible product link (`https://www.audible.com/pd/...`); the importer
+fetches that page for the cover and narrator and records `platform`, `platformUrl` and `platformId`.
+Any other link is stored as a platform and link only, without fetching it, and a failed fetch does the same.
+
 To review before importing, write a CSV of the posts it would create, mark rows to leave out in
 the `Skip` column (anything non-empty), then import with it:
 

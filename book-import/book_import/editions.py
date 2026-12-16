@@ -4,6 +4,9 @@ Pure parsing, no network. A port of the Indiekit book plugin's lib/editions.js.
 """
 import json
 import re
+import time
+import urllib.error
+import urllib.request
 from urllib.parse import urlsplit
 
 _ENTITIES = {"&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'"}
@@ -83,3 +86,31 @@ def parse_audible(html, link):
     result.update(format="audio", platform=link["platform"], platformUrl=link["platformUrl"],
                   platformId=link.get("platformId"))
     return result
+
+
+def _fetch_text(url):
+    """Fetch a page as text (generic User-Agent, 5s timeout, one retry); raises on failure."""
+    req = urllib.request.Request(url, headers={"User-Agent": "tools/book-import (generic)"})
+    for attempt in (0, 1):
+        time.sleep(0.3)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt:
+                raise
+
+
+def lookup_link(url, fetch=_fetch_text):
+    """Edition fields for a pasted link, or None if it is not a usable link.
+
+    Only a canonical Audible URL is fetched; any other host, and any failed or
+    unparseable fetch, yields just the platform fields.
+    """
+    link = identify_link(url)
+    if not link or link["platform"] != "audible":
+        return link
+    try:
+        return parse_audible(fetch(link["platformUrl"]), link)
+    except Exception:
+        return link
