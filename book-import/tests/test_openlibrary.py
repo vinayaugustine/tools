@@ -99,3 +99,16 @@ def test_edition_naming_differences_are_trusted(tmp_path):
     read = make_read(title="Monstress Volume 1: Awakening", authors=("Marjorie Liu",))
     cite = lookup(read, fetch=Fake(_wrong_title_pages("Monstress, Vol. 1")), cache_path=tmp_path / "c.json")
     assert cite["name"] == "Monstress, Vol. 1" and cite["olidWork"] == "OL31115154W"
+
+
+def test_short_open_library_title_is_replaced_by_the_fuller_export_title(tmp_path):
+    read = make_read(title="Y: The Last Man - The Deluxe Edition Book One", authors=("Brian K. Vaughan",))
+    cite = lookup(read, fetch=Fake(_wrong_title_pages("Y")), cache_path=tmp_path / "c.json")
+    assert cite["name"] == "Y: The Last Man - The Deluxe Edition Book One"
+    assert cite["olidWork"] == "OL31115154W" and "covers.openlibrary.org" in cite["photo"]
+
+
+def test_equal_or_longer_open_library_title_is_kept(tmp_path):
+    read = make_read(title="Monstress")
+    cite = lookup(read, fetch=Fake(_wrong_title_pages("Monstress, Vol. 1")), cache_path=tmp_path / "c.json")
+    assert cite["name"] == "Monstress, Vol. 1"

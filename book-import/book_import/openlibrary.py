@@ -105,21 +105,29 @@ def _plausible(read, cite):
     return not a or not b or bool(a & b)
 
 
+def _fuller_title(read, cite):
+    """Open Library's title is sometimes only the start of the exported one ("Y" for "Y: The Last
+    Man - The Deluxe Edition Book One"): then the exported title names the post; cover and OLIDs stay."""
+    ours, theirs = re.findall(r"[a-z0-9]+", read.title.lower()), re.findall(r"[a-z0-9]+", str(cite.get("name", "")).lower())
+    if theirs and len(theirs) < len(ours) and ours[:len(theirs)] == theirs:
+        return dict(cite, name=read.title)
+    return cite
+
+
 def lookup(read, fetch=_http_get, cache_path=DEFAULT_CACHE):
     isbn = normalise_isbn(read.isbn)
     key = isbn or f"{read.title.lower()}|{(read.authors or [''])[0].lower()}"
     cache_path = Path(cache_path)
     cache = json.loads(cache_path.read_text()) if cache_path.exists() else {}
     if key in cache:
-        return cache[key] if _plausible(read, cache[key]) else _fallback(read, isbn)
+        return _fuller_title(read, cache[key]) if _plausible(read, cache[key]) else _fallback(read, isbn)
     try:
         cite = (_by_isbn(isbn, fetch) if isbn else None) or _by_search(read, fetch)
     except Exception:  # Open Library down: don't cache, use the export's fields
         return _fallback(read, isbn)
     cite = cite or _fallback(read, isbn)
     cache[key] = cite
-    if not _plausible(read, cite):
-        cite = _fallback(read, isbn)
+    cite = _fuller_title(read, cite) if _plausible(read, cite) else _fallback(read, isbn)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     cache_path.write_text(json.dumps(cache, indent=1, sort_keys=True))
     return cite
