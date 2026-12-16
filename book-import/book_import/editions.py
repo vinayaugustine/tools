@@ -1,6 +1,8 @@
 """Edition links: recognise an Audible or Spotify link and read an Audible page.
 
-Pure parsing, no network. A port of the Indiekit book plugin's lib/editions.js.
+A port of the Indiekit book plugin's lib/editions.js. `lookup_link` fetches only
+the canonical Audible URL that `identify_link` builds (never the pasted link);
+any other host, Spotify included, is recognised but never fetched.
 """
 import json
 import re

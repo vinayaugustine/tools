@@ -21,7 +21,7 @@ def _num(x):
 def _by(authors):
     if not authors:
         return ""
-    names = list(authors)
+    names = [authors] if isinstance(authors, str) else list(authors)
     joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     return f" by {joined}"
 

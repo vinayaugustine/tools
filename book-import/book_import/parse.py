@@ -29,11 +29,11 @@ class Read:
 def normalise_format(text) -> str:
     """Goodreads Binding / StoryGraph Format to print | ebook | audio ("" when unknown)."""
     t = (text or "").strip().lower()
-    if not t:
+    if not t or "unknown" in t:
         return ""
-    if "audio" in t:
+    if "audio" in t or "mp3" in t:
         return "audio"
-    if any(w in t for w in ("kindle", "ebook", "e-book", "digital")):
+    if any(w in t for w in ("kindle", "ebook", "e-book", "digital", "nook", "kobo")):
         return "ebook"
     return "print"
 

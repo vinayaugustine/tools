@@ -68,3 +68,27 @@ def test_cli_flag(tmp_path, capsys):
     assert "format:" not in a.read_text()
     main([str(csv), "--blog", str(tmp_path), "--backfill-format", "--write"])
     assert "  format: audio\n" in a.read_text()
+
+
+def test_existing_different_format_is_replaced_not_duplicated(tmp_path):
+    a, b, h, csv = setup(tmp_path)
+    a.write_text(post("Finished Name ★★★★☆", "goodreads:1:0", fmt="  format: print\n"))
+    old = a.read_text()
+    assert backfill.run([csv], tmp_path, write=True)["patched"] == 2
+    new = a.read_text()
+    assert new.count("format:") == 1
+    assert new == (old.replace('title: "Finished Name ★★★★☆"', 'title: "Finished listening to Name ★★★★☆"')
+                   .replace("  format: print\n", "  format: audio\n"))
+
+
+def test_string_author_want_title(tmp_path):
+    d = tmp_path / "content" / "posts" / "2007"
+    d.mkdir(parents=True)
+    w = d / "w.md"
+    w.write_text(post("Want to read: Name by A Author", "goodreads:3:0", author="  author: A Author\n")
+                 .replace("bookKind: finished", "bookKind: want"))
+    csv = tmp_path / "gr.csv"
+    csv.write_text(HEADER + '3,Name,A Author,"Author, A",,"=""""","=""""",0,4,P,Audible Audio,1,2000,2000,,'
+                   '2007/01/01,to-read,to-read (#1),to-read,,,,0,0\n')
+    assert backfill.run([csv], tmp_path, write=True)["patched"] == 1
+    assert 'title: "Want to listen to: Name by A Author"\n' in w.read_text()

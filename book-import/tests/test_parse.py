@@ -124,7 +124,8 @@ from book_import.parse import normalise_format
     ("Audible Audio", "audio"), ("Audio CD", "audio"), ("audio", "audio"),
     ("Kindle Edition", "ebook"), ("ebook", "ebook"), ("digital", "ebook"),
     ("Paperback", "print"), ("hardcover", "print"), ("Mass Market Paperback", "print"),
-    ("Board Book", "print"), ("Unknown Binding", "print"), ("", ""),
+    ("Board Book", "print"), ("Unknown Binding", ""), ("unknown", ""), ("", ""),
+    ("MP3 CD", "audio"), ("mp3", "audio"), ("Nook", "ebook"), ("Kobo eBook", "ebook"), ("kobo", "ebook"),
 ])
 def test_normalise_format(text, expected):
     assert normalise_format(text) == expected

@@ -168,3 +168,15 @@ def test_goodreads_audio_binding_gets_listening_title(tmp_path):
     (post,) = posts(tmp_path)
     text = post.read_text()
     assert "  format: audio" in text and 'title: "Finished listening to Piranesi ' in text
+
+
+def test_link_data_drops_print_olid_edition(tmp_path):
+    def lookup(read):
+        return {**fake_lookup(read), "url": "https://openlibrary.org/works/OLx", "olidEdition": "OL1M"}
+    main([str(audible_csv(tmp_path, AUDIBLE_URL)), "--write", "--blog", str(tmp_path)],
+         lookup_fn=lookup, fetch_fn=lambda u: AUDIBLE_HTML)
+    (post,) = posts(tmp_path)
+    text = post.read_text()
+    assert "olidEdition" not in text
+    assert "  url: https://openlibrary.org/works/OLx" in text and "  olidWork: OLproject-hail-mary" in text
+    assert "  platform: audible" in text

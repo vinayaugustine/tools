@@ -70,6 +70,7 @@ def main(argv=None, lookup_fn=None, fetch_fn=None):
         link = editions.lookup_link(read.link, fetch_fn or editions._fetch_text) if read.link else None
         if link:   # the platform's data wins, but Open Library keeps url/olidWork
             read_of.update({k: v for k, v in link.items() if v and k not in ("type", "url", "olidWork")})
+            read_of.pop("olidEdition", None)   # it names a print edition, not this one
         bk = book_key(read_of)
         ident = (bk, read.kind, read.date.isoformat())
         if read.kind != "want" and ident in ended:

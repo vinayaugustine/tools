@@ -14,6 +14,11 @@ def _patch(text, fmt, title):
     while end < len(lines) and lines[end].startswith("  "):
         end += 1
     block = range(start + 1, end)
+    existing = next((i for i in block if lines[i].startswith("  format:")), None)
+    if existing is not None:
+        eol = "\r\n" if lines[existing].endswith("\r\n") else "\n"
+        lines[existing] = f"  format: {fmt}{eol}"
+        return _retitle(lines, title, eol)
     after = next((i for i in block if lines[i].startswith("  isbn:")), None)
     if after is None:
         after = next((i for i in block if lines[i].startswith("  name:")), start)
@@ -22,6 +27,10 @@ def _patch(text, fmt, title):
                 after = max(after, i)
     eol = "\r\n" if lines[after].endswith("\r\n") else "\n"
     lines.insert(after + 1, f"  format: {fmt}{eol}")
+    return _retitle(lines, title, eol)
+
+
+def _retitle(lines, title, eol):
     if title:
         i = next(i for i, l in enumerate(lines) if l.startswith("title:"))
         lines[i] = f"title: {_q(title)}{eol}"
