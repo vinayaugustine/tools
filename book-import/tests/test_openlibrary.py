@@ -112,3 +112,15 @@ def test_equal_or_longer_open_library_title_is_kept(tmp_path):
     read = make_read(title="Monstress")
     cite = lookup(read, fetch=Fake(_wrong_title_pages("Monstress, Vol. 1")), cache_path=tmp_path / "c.json")
     assert cite["name"] == "Monstress, Vol. 1"
+
+
+def test_dropped_subtitle_alone_does_not_change_the_title(tmp_path):
+    read = make_read(title="The Audacity of Hope: Thoughts on Reclaiming the American Dream")
+    cite = lookup(read, fetch=Fake(_wrong_title_pages("The Audacity of Hope")), cache_path=tmp_path / "c.json")
+    assert cite["name"] == "The Audacity of Hope"
+
+
+def test_volume_number_missing_from_open_library_title_is_restored(tmp_path):
+    read = make_read(title="Saga, Volume 8")
+    cite = lookup(read, fetch=Fake(_wrong_title_pages("Saga")), cache_path=tmp_path / "c.json")
+    assert cite["name"] == "Saga, Volume 8"

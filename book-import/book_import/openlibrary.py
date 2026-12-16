@@ -106,10 +106,15 @@ def _plausible(read, cite):
 
 
 def _fuller_title(read, cite):
-    """Open Library's title is sometimes only the start of the exported one ("Y" for "Y: The Last
-    Man - The Deluxe Edition Book One"): then the exported title names the post; cover and OLIDs stay."""
+    """Open Library's title is sometimes only the start of the exported one: a stub ("Y" for "Y: The
+    Last Man - The Deluxe Edition Book One") or missing the volume ("Saga" for "Saga, Volume 8").
+    Then the exported title names the post; cover and OLIDs stay. A dropped subtitle alone is fine."""
     ours, theirs = re.findall(r"[a-z0-9]+", read.title.lower()), re.findall(r"[a-z0-9]+", str(cite.get("name", "")).lower())
-    if theirs and len(theirs) < len(ours) and ours[:len(theirs)] == theirs:
+    if not (theirs and len(theirs) < len(ours) and ours[:len(theirs)] == theirs):
+        return cite
+    stub = len("".join(theirs)) < 4                                    # "Y"
+    numbered = bool(re.search(r"\b(vol|volume|book|part|deluxe)\b", " ".join(ours[len(theirs):])))   # "Saga" for "Saga, Volume 8"
+    if stub or numbered:
         return dict(cite, name=read.title)
     return cite
 
