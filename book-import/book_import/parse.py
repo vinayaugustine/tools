@@ -22,6 +22,7 @@ class Read:
     rating: float | None
     review: str
     read_index: int = 0
+    format: str = ""   # Goodreads Binding / StoryGraph Format
 
 
 def detect(path) -> str:
@@ -95,7 +96,7 @@ def _goodreads(row, want, dnf_shelves):
     title = re.sub(r"\s+\([^()]*#\d+[^()]*\)$", "", row["Title"].strip())   # "Title (Series, #2)"
     return [Read("goodreads", row["Book Id"], title, authors,
                  _isbn(row["ISBN13"]) or _isbn(row["ISBN"]), kind, read or added, read is None and kind != "want",
-                 _rating(row["My Rating"]), _html_to_markdown(row["My Review"]))]
+                 _rating(row["My Rating"]), _html_to_markdown(row["My Review"]), format=row["Binding"].strip())]
 
 
 def _storygraph(row, want, dnf_shelves):
@@ -107,7 +108,8 @@ def _storygraph(row, want, dnf_shelves):
     uid = row["ISBN/UID"].strip()
     sid = uid or f"{_norm(row['Title'])}|{_norm(authors[0] if authors else '')}"
     common = dict(source="storygraph", source_id=sid, title=row["Title"].strip(), authors=authors,
-                  isbn=_isbn(uid), kind=kind, rating=_rating(row["Star Rating"]), review=row["Review"].strip())
+                  isbn=_isbn(uid), kind=kind, rating=_rating(row["Star Rating"]), review=row["Review"].strip(),
+                  format=row["Format"].strip())
     if kind == "want":
         return [Read(date=_date(row["Date Added"]), date_estimated=False, **common)]
     ends = []

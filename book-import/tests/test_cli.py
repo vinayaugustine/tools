@@ -80,3 +80,32 @@ def test_skip_added_date_skips_only_estimated_reads(tmp_path, capsys):
 def test_skip_added_date_keeps_real_dates_on_that_day(tmp_path):
     run(tmp_path, FIX / "goodreads.csv", "--write", "--skip-added-date", "2023/03/10")   # Piranesi's real Date Read
     assert len(posts(tmp_path)) == 4
+
+
+def test_review_out_lists_posts_and_writes_none(tmp_path):
+    out = tmp_path / "review.csv"
+    run(tmp_path, FIX / "goodreads.csv", "--review-out", out)
+    import csv as _csv
+    rows = list(_csv.DictReader(out.open(encoding="utf-8")))
+    assert posts(tmp_path) == [] and len(rows) == 4
+    assert list(rows[0]) == ["Skip", "Key", "Source", "Date", "Date estimated", "Kind", "Title", "Authors", "Format"]
+    piranesi = next(r for r in rows if r["Title"] == "Piranesi")
+    assert (piranesi["Key"], piranesi["Date"], piranesi["Date estimated"], piranesi["Format"], piranesi["Skip"]) == \
+        ("goodreads:1:0", "2023-03-10", "", "Hardcover", "")
+    assert next(r for r in rows if r["Title"] == "The Dispossessed")["Date estimated"] == "yes"
+
+
+def test_review_skips_marked_rows_only(tmp_path):
+    out = tmp_path / "review.csv"
+    run(tmp_path, FIX / "goodreads.csv", "--review-out", out)
+    import csv as _csv
+    rows = list(_csv.DictReader(out.open(encoding="utf-8")))
+    for r in rows:
+        if r["Title"] in ("Piranesi", "Ulysses"):
+            r["Skip"] = "x"
+    with out.open("w", newline="", encoding="utf-8") as f:
+        w = _csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    run(tmp_path, FIX / "goodreads.csv", "--review", out, "--write")
+    assert len(posts(tmp_path)) == 2

@@ -108,3 +108,8 @@ def test_goodreads_series_suffix_stripped_from_title(tmp_path):
     path = tmp_path / "gr.csv"
     path.write_text("\n".join([lines[0], lines[1].replace(",Piranesi,", ",Piranesi (Vera Wong #2),")]) + "\n")
     assert parse(path)[0].title == "Piranesi"
+
+
+def test_format_is_kept():
+    assert by_title(parse(GR), "Piranesi")[0].format == "Hardcover"
+    assert by_title(parse(SG), "Gideon the Ninth")[0].format == "paperback"

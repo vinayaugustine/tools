@@ -18,6 +18,12 @@ The Audible list is a CSV you write by hand (Audible has no export):
     title,author,date_finished,rating
     Project Hail Mary,Andy Weir,2026/03/04,5
 
+To review before importing, write a CSV of the posts it would create, mark rows to leave out in
+the `Skip` column (anything non-empty), then import with it:
+
+    ./book-import goodreads.csv storygraph.csv --review-out review.csv
+    ./book-import goodreads.csv storygraph.csv --review review.csv --write
+
 Tests: `uv run --with pytest pytest`.
 
 ## Notes

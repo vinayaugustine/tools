@@ -12,6 +12,7 @@ finished or abandoned read (and per to-read book with --want). Dry run unless
 Usage:
   ./book-import FILE... [--blog ~/dev/blog] [--write] [--want]
                         [--dnf-shelf NAME] [--skip-added-date YYYY/MM/DD] [--cache PATH]
+                        [--review-out FILE | --review FILE]
 """
 import sys
 from pathlib import Path
