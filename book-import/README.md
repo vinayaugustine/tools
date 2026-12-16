@@ -23,6 +23,10 @@ An optional `url` column takes an Audible product link (`https://www.audible.com
 fetches that page for the cover and narrator and records `platform`, `platformUrl` and `platformId`.
 Any other link is stored as a platform and link only, without fetching it, and a failed fetch does the same.
 
+To add the edition format to posts imported earlier, pass the same export files with `--backfill-format`
+(dry run unless `--write`). Each read whose `importedKey` matches a post gets `format:` in `readOf`, and an
+audio post's title is rewritten to "listening" wording. Nothing else in the file changes, and rerunning is a no-op.
+
 To review before importing, write a CSV of the posts it would create, mark rows to leave out in
 the `Skip` column (anything non-empty), then import with it:
 
