@@ -5,7 +5,9 @@
 # ///
 """Find titles from a list in your Audible library (unofficial `audible` client).
 
-Step 1, once (asks for your Amazon login and a one-time code; run it yourself):
+Step 1, once (run it yourself): prints an Amazon sign-in URL. Open it in a browser,
+sign in (and verify) as usual, then paste back the URL of the "page not found" page
+you land on:
   ./audible-fetch login [--locale us]
 
 Step 2, look up the "# Audible" section of a Markdown list, one title per line,
@@ -55,11 +57,18 @@ def matches(title, item):
     return any(stem and (stem in norm(n) or norm(n) in stem and norm(n)) for n in names)
 
 
-def login(locale):
+def login(locale, headless=False):
+    """Sign in to Amazon. By default in your own browser, where Amazon's verification step
+    (CVF code, OTP, app approval) works as usual; --headless types the password here instead,
+    which Amazon's verification page often breaks."""
     import audible
-    user = input("Amazon email: ").strip()
-    password = getpass.getpass("Amazon password: ")
-    auth = audible.Authenticator.from_login(user, password, locale=locale, with_username=False)
+    import readline  # noqa: F401  (macOS input() otherwise cuts a pasted line at 1024 chars)
+    if headless:
+        user = input("Amazon email: ").strip()
+        password = getpass.getpass("Amazon password: ")
+        auth = audible.Authenticator.from_login(user, password, locale=locale, with_username=False)
+    else:
+        auth = audible.Authenticator.from_login_external(locale=locale, with_username=False)
     AUTH.parent.mkdir(parents=True, exist_ok=True)
     auth.to_file(AUTH)
     AUTH.chmod(0o600)
@@ -78,12 +87,14 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     lg = sub.add_parser("login")
     lg.add_argument("--locale", default="us")
+    lg.add_argument("--headless", action="store_true",
+                    help="type the password here instead of signing in in a browser")
     rw = sub.add_parser("raw")
     rw.add_argument("list", type=Path)
     rw.add_argument("-o", "--output", type=Path, default=Path("audible-matches.json"))
     args = p.parse_args(argv)
     if args.cmd == "login":
-        login(args.locale)
+        login(args.locale, args.headless)
         return 0
     titles = audible_titles(args.list)
     items = library()
