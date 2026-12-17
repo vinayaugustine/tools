@@ -180,3 +180,21 @@ def test_link_data_drops_print_olid_edition(tmp_path):
     assert "olidEdition" not in text
     assert "  url: https://openlibrary.org/works/OLx" in text and "  olidWork: OLproject-hail-mary" in text
     assert "  platform: audible" in text
+
+
+def test_reading_list_platform_and_approximate(tmp_path):
+    f = tmp_path / "books.csv"
+    f.write_text(",Finished,Title,Author,Platform,Approximate,\n,3/25/2026,Project Hail Mary,Andy Weir,Libby,1,\n")
+    text = run_with_fetch(tmp_path, f, lambda u: 1 / 0)
+    for line in ("  format: audio", "  platform: libby", "importedFrom: list", "dateEstimated: true",
+                 'title: "Finished listening to Project Hail Mary'):
+        assert line in text, line
+    assert "date: 2026-03-25T12:00:00-04:00" in text
+
+
+def test_reading_list_url_adds_edition_fields(tmp_path):
+    f = tmp_path / "books.csv"
+    f.write_text(f",Finished,Title,Author,Platform,Approximate,URL\n,3/25/2026,Project Hail Mary,Andy Weir,Audible,,{AUDIBLE_URL}\n")
+    text = run_with_fetch(tmp_path, f, lambda u: AUDIBLE_HTML)
+    for line in ("  platform: audible", "  platformId: B08G9PRS1K", '    - "Ray Porter"', "importedFrom: list"):
+        assert line in text, line

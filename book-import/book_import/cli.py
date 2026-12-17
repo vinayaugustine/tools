@@ -67,6 +67,8 @@ def main(argv=None, lookup_fn=None, fetch_fn=None):
         fmt = normalise_format(read.format)
         if fmt:
             read_of["format"] = fmt
+        if read.platform:
+            read_of["platform"] = read.platform
         link = editions.lookup_link(read.link, fetch_fn or editions._fetch_text) if read.link else None
         if link:   # the platform's data wins, but Open Library keeps url/olidWork
             read_of.update({k: v for k, v in link.items() if v and k not in ("type", "url", "olidWork")})

@@ -27,6 +27,15 @@ To add the edition format to posts imported earlier, pass the same export files 
 (dry run unless `--write`). Each read whose `importedKey` matches a post gets `format:` in `readOf`, and an
 audio post's title is rewritten to "listening" wording. Nothing else in the file changes, and rerunning is a no-op.
 
+A reading list kept by hand (a spreadsheet export) also works. *Platform* is `Book` for print,
+or where it was listened to (`Audible`, `Libby`, `Spotify`: format `audio`); anything in *Approximate*
+sets `dateEstimated`. Posts get `importedFrom: list`, which the blog hides from `/blog/` without a
+"Migrated from" note:
+
+    ,Finished,Title,Author,Platform,Approximate,
+    ,11/14/2026,A Parade of Horribles,Matt Dinniman,Audible,,
+    ,8/1/2026,Legends and Lattes,Travis Baldree,Book,1,
+
 To review before importing, write a CSV of the posts it would create, mark rows to leave out in
 the `Skip` column (anything non-empty), then import with it:
 
