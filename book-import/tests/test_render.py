@@ -94,3 +94,35 @@ def test_estimated_date_flag():
 def test_second_offsets_file_name_and_time():
     path, text = render(read(), CITE, "piranesi", second=3)
     assert path.endswith("/120003.md") and "date: 2023-03-10T12:00:03-05:00" in text
+
+
+def test_audio_finished_title_and_front_matter():
+    audio = dict(CITE, format="audio", platform="audible", platformUrl="https://www.audible.com/pd/B08G9PRS1K",
+                 platformId="B08G9PRS1K", narrator=["Ray Porter", "Someone Else"])
+    _, text = render(read(format="Audible Audio"), audio, "piranesi")
+    assert 'title: "Finished listening to Piranesi ★★★★☆"' in text
+    assert '''  isbn: "9781635575637"
+  format: audio
+  platform: audible
+  platformUrl: https://www.audible.com/pd/B08G9PRS1K
+  platformId: B08G9PRS1K
+  narrator:
+    - "Ray Porter"
+    - "Someone Else"
+  olidEdition: OL2M
+''' in text
+
+
+def test_audio_dnf_and_want_wording():
+    audio = dict(CITE, format="audio")
+    assert 'title: "Stopped listening to Piranesi"' in render(read(kind="dnf", format="Audio CD"), audio, "p")[1]
+    assert 'title: "Want to listen to: Piranesi by Susanna Clarke"' in render(
+        read(kind="want", format="audio"), audio, "p")[1]
+
+
+def test_no_format_unchanged_and_ebook_keeps_reading_wording():
+    plain = render(read(), CITE, "piranesi")[1]
+    assert "format:" not in plain and "platform" not in plain and "narrator" not in plain
+    ebook = dict(CITE, format="ebook")
+    _, text = render(read(format="Kindle Edition"), ebook, "piranesi")
+    assert 'title: "Finished Piranesi ★★★★☆"' in text and "  format: ebook\n" in text

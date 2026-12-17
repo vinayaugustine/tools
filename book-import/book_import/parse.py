@@ -23,6 +23,20 @@ class Read:
     review: str
     read_index: int = 0
     format: str = ""   # Goodreads Binding / StoryGraph Format
+    link: str = ""     # Audible-list url column
+    platform: str = "" # reading-list Platform column: audible | libby | spotify
+
+
+def normalise_format(text) -> str:
+    """Goodreads Binding / StoryGraph Format to print | ebook | audio ("" when unknown)."""
+    t = (text or "").strip().lower()
+    if not t or "unknown" in t:
+        return ""
+    if "audio" in t or "mp3" in t:
+        return "audio"
+    if any(w in t for w in ("kindle", "ebook", "e-book", "digital", "nook", "kobo")):
+        return "ebook"
+    return "print"
 
 
 def detect(path) -> str:
@@ -34,14 +48,16 @@ def detect(path) -> str:
         return "storygraph"
     if {"title", "author", "date_finished"} <= header:
         return "audible"
-    raise ValueError(f"{path}: not a Goodreads, StoryGraph or Audible-list CSV")
+    if {"Finished", "Title", "Author", "Platform"} <= header:
+        return "list"
+    raise ValueError(f"{path}: not a Goodreads, StoryGraph, Audible-list or reading-list CSV")
 
 
 def parse(path, want=False, dnf_shelves=DNF_SHELVES) -> list:
     source = detect(path)
     with open(path, newline="", encoding="utf-8-sig") as f:
         rows = list(csv.DictReader(f))
-    fn = {"goodreads": _goodreads, "storygraph": _storygraph, "audible": _audible}[source]
+    fn = {"goodreads": _goodreads, "storygraph": _storygraph, "audible": _audible, "list": _list}[source]
     out = []
     for row in rows:
         out.extend(fn(row, want, tuple(dnf_shelves)))
@@ -126,4 +142,22 @@ def _storygraph(row, want, dnf_shelves):
 def _audible(row, want, dnf_shelves):
     author = row["author"].strip()
     return [Read("audible", f"{_norm(row['title'])}|{_norm(author)}", row["title"].strip(), [author], None,
-                 "finished", _date(row["date_finished"]), False, _rating(row.get("rating")), "")]
+                 "finished", _date(row["date_finished"]), False, _rating(row.get("rating")), "",
+                 format="audio", link=(row.get("url") or "").strip())]
+
+
+def _list(row, want, dnf_shelves):
+    """A hand-kept reading list: Finished (M/D/YYYY), Title, Author, Platform (Book or where it was
+    listened to), Approximate (non-empty when the date is a guess), and optionally URL
+    (an Audible or Spotify page, as in the Audible list)."""
+    title = row["Title"].strip()
+    if not title or not row["Finished"].strip():
+        return []
+    authors = [a.strip() for a in re.split(r"\s*(?:&|\band\b|,)\s*", row["Author"] or "") if a.strip()]
+    platform = (row["Platform"] or "").strip().lower()
+    audio = platform not in ("", "book")
+    return [Read("list", f"{_norm(title)}|{_norm(authors[0] if authors else '')}", title, authors, None,
+                 "finished", dt.datetime.strptime(row["Finished"].strip(), "%m/%d/%Y").date(),
+                 bool((row.get("Approximate") or "").strip()), None, "",
+                 format="audio" if audio else "print", platform=platform if audio else "",
+                 link=(row.get("URL") or row.get("url") or "").strip())]

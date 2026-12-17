@@ -4,13 +4,13 @@ import csv
 import sys
 from pathlib import Path
 
-from . import openlibrary
-from .parse import DNF_SHELVES, parse
+from . import backfill, editions, openlibrary
+from .parse import DNF_SHELVES, normalise_format, parse
 from .render import render
 from .slugs import SlugBook, book_key, read_posts, scan_site
 
 
-def main(argv=None, lookup_fn=None):
+def main(argv=None, lookup_fn=None, fetch_fn=None):
     p = argparse.ArgumentParser(prog="book-import", description="Import Goodreads, StoryGraph or Audible-list CSVs as book posts.")
     p.add_argument("files", nargs="+", type=Path)
     p.add_argument("--blog", type=Path, default=Path.home() / "dev" / "blog", help="blog checkout (default ~/dev/blog)")
@@ -23,8 +23,17 @@ def main(argv=None, lookup_fn=None):
                    help="write a CSV of the posts it would create (with an empty Skip column) and stop")
     p.add_argument("--review", type=Path, metavar="FILE",
                    help="a --review-out CSV: rows with anything in Skip are not imported")
+    p.add_argument("--backfill-format", action="store_true",
+                   help="add format (and audio wording) to already imported posts matching these files; dry run unless --write")
     p.add_argument("--cache", type=Path, default=openlibrary.DEFAULT_CACHE, help="Open Library cache file")
     args = p.parse_args(argv)
+    if args.backfill_format:
+        c = backfill.run(args.files, args.blog, args.write)
+        verb = "patched" if args.write else "would patch"
+        print(f"{verb} {c['patched']}; unchanged {c['unchanged']}; no matching post {c['missing']}")
+        if not args.write and c["patched"]:
+            print("dry run: rerun with --write to patch the files")
+        return 0
     lookup_fn = lookup_fn or (lambda read: openlibrary.lookup(read, cache_path=args.cache))
 
     reads = [r for f in args.files for r in parse(f, want=args.want, dnf_shelves=args.dnf_shelf or DNF_SHELVES)]
@@ -54,7 +63,16 @@ def main(argv=None, lookup_fn=None):
         if key in imported:
             skipped += 1
             continue
-        read_of = lookup_fn(read)
+        read_of = dict(lookup_fn(read))
+        fmt = normalise_format(read.format)
+        if fmt:
+            read_of["format"] = fmt
+        if read.platform:
+            read_of["platform"] = read.platform
+        link = editions.lookup_link(read.link, fetch_fn or editions._fetch_text) if read.link else None
+        if link:   # the platform's data wins, but Open Library keeps url/olidWork
+            read_of.update({k: v for k, v in link.items() if v and k not in ("type", "url", "olidWork")})
+            read_of.pop("olidEdition", None)   # it names a print edition, not this one
         bk = book_key(read_of)
         ident = (bk, read.kind, read.date.isoformat())
         if read.kind != "want" and ident in ended:

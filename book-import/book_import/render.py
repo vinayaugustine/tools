@@ -3,6 +3,8 @@ import datetime as dt
 import json
 from zoneinfo import ZoneInfo
 
+from .parse import normalise_format
+
 TZ = ZoneInfo("America/New_York")
 STATUS = {"finished": "finished", "dnf": "abandoned", "want": "to-read"}
 FROM = {"goodreads": "Goodreads", "storygraph": "StoryGraph", "audible": "Audible"}
@@ -19,20 +21,21 @@ def _num(x):
 def _by(authors):
     if not authors:
         return ""
-    names = list(authors)
+    names = [authors] if isinstance(authors, str) else list(authors)
     joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     return f" by {joined}"
 
 
 def _title(read, read_of):
     name = read_of["name"]
+    audio = normalise_format(read.format) == "audio"
     if read.kind == "want":
-        return f"Want to read: {name}{_by(read_of.get('author'))}"
+        return f"Want to {'listen to' if audio else 'read'}: {name}{_by(read_of.get('author'))}"
     if read.kind == "dnf":
-        return f"Stopped reading {name}"
+        return f"Stopped {'listening to' if audio else 'reading'} {name}"
     r = read.rating
     stars = f" {'★' * int(r)}{'☆' * (5 - int(r))}" if r and float(r).is_integer() and 1 <= r <= 5 else ""
-    return f"Finished {name}{stars}"
+    return f"Finished {'listening to ' if audio else ''}{name}{stars}"
 
 
 def render(read, read_of, slug, second=0):
@@ -53,6 +56,11 @@ def render(read, read_of, slug, second=0):
             lines.append(f"  {key}: {read_of[key]}")
     if read_of.get("isbn"):
         lines.append(f"  isbn: {_q(read_of['isbn'])}")
+    for key in ("format", "platform", "platformUrl", "platformId"):
+        if read_of.get(key):
+            lines.append(f"  {key}: {read_of[key]}")
+    if read_of.get("narrator"):
+        lines += ["  narrator:"] + [f"    - {_q(n)}" for n in read_of["narrator"]]
     for key in ("olidEdition", "olidWork"):
         if read_of.get(key):
             lines.append(f"  {key}: {read_of[key]}")
