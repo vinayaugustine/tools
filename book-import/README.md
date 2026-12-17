@@ -51,6 +51,10 @@ Tests: `uv run --with pytest pytest`.
 - Rerunning is safe: reads already imported, or the same book finished the same day from another site,
   are skipped.
 
+- There is no Audible library fetch. An `audible-fetch` script (unofficial `audible` client) was
+  tried and removed: it never worked, because Amazon's sign-in never sent the CVF one-time code,
+  and the browser sign-in fallback was never run. Audiobooks come from a hand-kept list instead.
+
 ## Origin
 
 Made for https://github.com/vinayaugustine/blog/issues/14.
