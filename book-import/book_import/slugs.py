@@ -89,18 +89,22 @@ def read_front_matter(path):
     m = re.match(r"---\r?\n(.*?)\r?\n---", text, re.S)
     if not m:
         return {}
-    fm, nested = {}, None
+    fm, nested, sub = {}, None, "author"
     for line in m.group(1).splitlines():
         if line.startswith("  - ") and nested:
             fm[nested].setdefault("author", []).append(_unquote(line[4:]))
         elif line.startswith("    - ") and nested:
-            fm[nested].setdefault("author", []).append(_unquote(line[6:]))
+            # a list item belongs to the readOf key that opened it (author, narrator, ...)
+            items = fm[nested].setdefault(sub, [])
+            if isinstance(items, list):
+                items.append(_unquote(line[6:]))
         elif line.startswith("  ") and nested and ":" in line:
             k, v = line.strip().split(":", 1)
             if v.strip():
                 fm[nested][k] = _unquote(v)
             else:
                 fm[nested].setdefault(k, [])
+                sub = k
         elif ":" in line and not line.startswith(" "):
             k, v = line.split(":", 1)
             if v.strip():
