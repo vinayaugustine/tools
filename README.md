@@ -10,6 +10,7 @@ Small tools, each in its own folder. Most were built with an AI coding agent; se
 ## Books
 
 - [book-import](book-import/): Imports Goodreads, StoryGraph and hand-listed Audible reading history as book posts for the blog, so `/books/` and `/books/<year>/` cover past reading.
+- [readwise-import](readwise-import/): Imports Readwise highlights from books and articles as blog book quotes and bookmark posts, with a summary of other categories so they can be imported later.
 
 ## Starting a tool
 

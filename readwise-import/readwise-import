@@ -1,0 +1,29 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10"
+# dependencies = []
+# ///
+"""Import Readwise highlights as blog book quotes and bookmark posts.
+
+Fetches highlights from the Readwise Export API (cached locally) or reads a
+local JSON export, then writes content/posts/YYYY/MM/DD/HHMMSS.md files into a
+blog checkout. Dry run unless --write is given; rerunning skips highlights
+already imported.
+
+Usage:
+  ./readwise-import [--blog ~/dev/blog] [--categories books,articles]
+                    [--input FILE | --cache PATH [--refresh]]
+                    [--token TOKEN | --token-stdin]
+                    [--ol-cache PATH | --no-openlibrary]
+                    [--skip-tag TAG | --no-skip-tags]
+                    [--combine-window SPAN]
+                    [--review-out FILE | --review FILE] [--write]
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from readwise_import.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())
