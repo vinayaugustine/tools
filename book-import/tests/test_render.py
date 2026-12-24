@@ -88,7 +88,12 @@ def test_quarter_star_kept_no_title_stars():
 
 def test_estimated_date_flag():
     _, text = render(read(date_estimated=True), CITE, "piranesi")
-    assert "dateEstimated: true" in text
+    assert "dateEstimated: true" in text and "dateUnknown:" not in text
+
+
+def test_unknown_date_flag():
+    _, text = render(read(date_estimated=True, date_unknown=True), CITE, "piranesi")
+    assert "dateUnknown: true" in text and "dateEstimated:" not in text
 
 
 def test_second_offsets_file_name_and_time():

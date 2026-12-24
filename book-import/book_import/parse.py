@@ -22,6 +22,7 @@ class Read:
     rating: float | None
     review: str
     read_index: int = 0
+    date_unknown: bool = False
     format: str = ""   # Goodreads Binding / StoryGraph Format
     link: str = ""     # Audible-list url column
     platform: str = "" # reading-list Platform column: audible | libby | spotify

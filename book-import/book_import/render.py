@@ -68,7 +68,9 @@ def render(read, read_of, slug, second=0):
     if read.rating:
         lines.append(f"rating: {_num(read.rating)}")
     lines += [f"importedFrom: {read.source}", f"importedKey: {_q(f'{read.source}:{read.source_id}:{read.read_index}')}"]
-    if read.date_estimated:
+    if read.date_unknown:
+        lines.append("dateUnknown: true")
+    elif read.date_estimated:
         lines.append("dateEstimated: true")
     lines.append("---")
     body = (read.review.rstrip() + "\n") if read.review else ""

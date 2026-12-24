@@ -82,6 +82,33 @@ def test_skip_added_date_keeps_real_dates_on_that_day(tmp_path):
     assert len(posts(tmp_path)) == 4
 
 
+def test_undated_added_date_marks_only_estimated_reads(tmp_path, capsys):
+    run(tmp_path, FIX / "goodreads.csv", "--write", "--undated-added-date", "2020/05/06")
+    by_name = {p.read_text(): p for p in posts(tmp_path)}
+    disp = next(t for t in by_name if "The Dispossessed" in t)
+    assert "dateUnknown: true" in disp and "dateEstimated:" not in disp
+    assert "undated: 1" in capsys.readouterr().out
+
+
+def test_review_date_override_sets_exact_date(tmp_path):
+    out = tmp_path / "review.csv"
+    run(tmp_path, FIX / "goodreads.csv", "--review-out", out)
+    import csv as _csv
+    rows = list(_csv.DictReader(out.open(encoding="utf-8")))
+    for r in rows:
+        if r["Title"] == "The Dispossessed":
+            r["Date"] = "2004-04-18"
+            r["Date estimated"] = ""
+    with out.open("w", newline="", encoding="utf-8") as f:
+        w = _csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    run(tmp_path, FIX / "goodreads.csv", "--review", out, "--undated-added-date", "2020/05/06", "--write")
+    disp = next(p for p in posts(tmp_path) if "The Dispossessed" in p.read_text())
+    assert "2004/04/18/" in str(disp)
+    assert "dateUnknown:" not in disp.read_text() and "dateEstimated:" not in disp.read_text()
+
+
 def test_review_out_lists_posts_and_writes_none(tmp_path):
     out = tmp_path / "review.csv"
     run(tmp_path, FIX / "goodreads.csv", "--review-out", out)

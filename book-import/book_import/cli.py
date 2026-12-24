@@ -1,6 +1,7 @@
 """Command line: import exports into a blog checkout. See ../README.md."""
 import argparse
 import csv
+import datetime as dt
 import sys
 from pathlib import Path
 
@@ -19,6 +20,8 @@ def main(argv=None, lookup_fn=None, fetch_fn=None):
     p.add_argument("--dnf-shelf", action="append", help="Goodreads shelf that means did-not-finish (repeatable)")
     p.add_argument("--skip-added-date", action="append", default=[], metavar="YYYY/MM/DD",
                    help="skip reads with no read date whose Date Added is this day (a bulk import); repeatable")
+    p.add_argument("--undated-added-date", action="append", default=[], metavar="YYYY/MM/DD",
+                   help="mark reads with no read date whose Date Added is this day as dateUnknown: true; repeatable")
     p.add_argument("--review-out", type=Path, metavar="FILE",
                    help="write a CSV of the posts it would create (with an empty Skip column) and stop")
     p.add_argument("--review", type=Path, metavar="FILE",
@@ -37,15 +40,28 @@ def main(argv=None, lookup_fn=None, fetch_fn=None):
     lookup_fn = lookup_fn or (lambda read: openlibrary.lookup(read, cache_path=args.cache))
 
     reads = [r for f in args.files for r in parse(f, want=args.want, dnf_shelves=args.dnf_shelf or DNF_SHELVES)]
+    review_rows = {}
     if args.review:
         with args.review.open(newline="", encoding="utf-8-sig") as f:
-            marked = {r["Key"] for r in csv.DictReader(f) if r["Skip"].strip()}
+            review_rows = {r["Key"]: r for r in csv.DictReader(f)}
+        marked = {k for k, r in review_rows.items() if r["Skip"].strip()}
         reads = [r for r in reads if f"{r.source}:{r.source_id}:{r.read_index}" not in marked]
         print(f"skipped {len(marked)} marked in {args.review.name}")
     bulk = {d.replace("/", "-") for d in args.skip_added_date}
     before = len(reads)
     reads = [r for r in reads if not (r.date_estimated and r.date.isoformat() in bulk)]
     bulk_skipped = before - len(reads)
+    undated_dates = {d.replace("/", "-") for d in args.undated_added_date}
+    for r in reads:
+        if r.date_estimated and r.date.isoformat() in undated_dates:
+            r.date_unknown = True
+            r.date_estimated = False
+    for r in reads:
+        row = review_rows.get(f"{r.source}:{r.source_id}:{r.read_index}")
+        if row and row.get("Date", "").strip() and row["Date"].strip() != r.date.isoformat():
+            r.date = dt.date.fromisoformat(row["Date"].strip())
+            r.date_estimated = bool(row.get("Date estimated", "").strip())
+            r.date_unknown = False
     reads.sort(key=lambda r: (r.date, r.source, r.title))
 
     existing, taken = scan_site(args.blog)
@@ -56,7 +72,7 @@ def main(argv=None, lookup_fn=None, fetch_fn=None):
         if fm.get("bookKind") in ("finished", "dnf"):
             ended.add((book_key(fm["readOf"]), fm["bookKind"], str(fm.get("date", ""))[:10]))
 
-    planned, planned_reads, skipped, unmatched, estimated = [], [], 0, 0, 0
+    planned, planned_reads, skipped, unmatched, estimated, unknown = [], [], 0, 0, 0, 0
     used = set()
     for read in reads:
         key = f"{read.source}:{read.source_id}:{read.read_index}"
@@ -92,6 +108,7 @@ def main(argv=None, lookup_fn=None, fetch_fn=None):
         planned_reads.append(read)
         unmatched += "olidWork" not in read_of
         estimated += read.date_estimated
+        unknown += read.date_unknown
 
     if args.review_out:
         fields = ["Skip", "Key", "Source", "Date", "Date estimated", "Kind", "Title", "Authors", "Format"]
@@ -114,7 +131,7 @@ def main(argv=None, lookup_fn=None, fetch_fn=None):
     print(f"{verb} {len(planned)}; skipped {skipped} already imported or duplicate")
     if bulk:
         print(f"skipped {bulk_skipped} undated by --skip-added-date")
-    print(f"no Open Library match: {unmatched}; estimated dates (date added): {estimated}")
+    print(f"no Open Library match: {unmatched}; estimated dates (date added): {estimated}; undated: {unknown}")
     if not args.write and planned:
         print("dry run: rerun with --write to create the files")
     return 0
